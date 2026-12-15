@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject
 import { FormsModule } from '@angular/forms';
 import {
   IonBadge, IonButton, IonButtons, IonContent, IonInput, IonItem, IonLabel, IonList,
-  IonSelect, IonSelectOption, IonSpinner, IonText,
+  IonIcon, IonSelect, IonSelectOption, IonSpinner, IonText,
 } from '@ionic/angular';
 import { ApiError, AuthProfile, LocaleCode, RoleCode } from '../http/api-client.service';
 import { AuthService } from './auth.service';
@@ -19,7 +19,7 @@ interface RoleRow { code: RoleCode; label: TranslationKey; }
 @Component({
   selector: 'rb-auth-modal',
   standalone: true,
-  imports: [FormsModule, IonBadge, IonButton, IonButtons, IonContent, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonText, TranslatePipe],
+  imports: [FormsModule, IonBadge, IonButton, IonButtons, IonContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonText, TranslatePipe],
   templateUrl: './auth-modal.component.html',
   styleUrl: './auth-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

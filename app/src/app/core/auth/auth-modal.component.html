@@ -4,7 +4,7 @@
     <h2>{{ titleKey() | t }}</h2>
   </div>
   <ion-buttons>
-    <ion-button class="icon-button" fill="clear" [attr.aria-label]="'auth.close' | t" (click)="closed.emit()"><span aria-hidden="true">×</span></ion-button>
+    <ion-button class="icon-button" fill="clear" [attr.aria-label]="'auth.close' | t" (click)="closed.emit()"><ion-icon name="close-outline" aria-hidden="true" /></ion-button>
   </ion-buttons>
 </div>
 
@@ -15,11 +15,12 @@
 
     @switch (mode) {
       @case ('login') {
-        <p class="modal-intro">{{ 'public.description' | t }}</p>
-        <ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.password' | t }}</ion-label><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('login')" autocomplete="current-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('login') | t" (click)="togglePassword('login')"><span aria-hidden="true">{{ passwordType('login') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item>
+        <p class="modal-intro">{{ 'auth.loginIntro' | t }}</p>
+        <div class="login-field"><ion-label>{{ 'auth.email' | t }}</ion-label><ion-item><ion-icon name="mail-outline" slot="start" aria-hidden="true" /><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" [placeholder]="'auth.emailPlaceholder' | t" /></ion-item></div>
+        <div class="login-field"><ion-label>{{ 'auth.password' | t }}</ion-label><ion-item><ion-icon name="lock-closed-outline" slot="start" aria-hidden="true" /><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('login')" autocomplete="current-password" [placeholder]="'auth.passwordPlaceholder' | t" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('login') | t" (click)="togglePassword('login')"><ion-icon [name]="passwordType('login') === 'password' ? 'eye-outline' : 'eye-off-outline'" aria-hidden="true" /></ion-button></ion-item></div>
+        <ion-button class="forgot-action" fill="clear" type="button" (click)="chooseMode('recovery-request')">{{ 'auth.forgotPassword' | t }}</ion-button>
         <ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">@if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitLogin' | t }} }</ion-button>
-        <div class="secondary-actions"><ion-button fill="clear" type="button" (click)="chooseMode('register')">{{ 'public.register' | t }}</ion-button><ion-button fill="clear" type="button" (click)="chooseMode('recovery-request')">{{ 'public.recover' | t }}</ion-button></div>
+        <div class="secondary-actions"><span>{{ 'auth.noAccount' | t }}</span><ion-button fill="clear" type="button" (click)="chooseMode('register')">{{ 'public.register' | t }}</ion-button></div>
       }
       @case ('register') {
         <p class="modal-intro">{{ 'auth.registerIntro' | t }}</p>

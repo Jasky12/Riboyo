@@ -1,23 +1,28 @@
 :host { display: flex; min-height: 0; flex-direction: column; background: var(--rb-color-surface); color: var(--rb-color-ink); }
 
-.modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 8px; border-bottom: 1px solid var(--rb-color-border); }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 24px 8px; }
 .modal-eyebrow { margin: 0 0 4px; color: var(--rb-color-green); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-h2 { margin: 0; color: var(--rb-color-ink); font-size: 1.25rem; line-height: 1.2; }
+h2 { margin: 0; color: var(--rb-color-ink); font-size: clamp(1.55rem, 4vw, 2rem); line-height: 1.12; }
 .icon-button { --color: var(--rb-color-muted-text); --padding-start: 8px; --padding-end: 8px; min-height: 36px; font-size: 1.65rem; }
 .auth-modal-content { --background: var(--rb-color-surface); flex: 0 1 auto; min-height: 0; max-height: calc(90vh - 72px); }
-.auth-form { display: grid; gap: 12px; padding: 16px 22px 22px; }
-.modal-intro { margin: 0; color: var(--rb-color-muted-text); line-height: 1.5; font-size: .92rem; }
+.auth-form { display: grid; gap: 14px; padding: 12px 24px 24px; }
+.modal-intro { margin: 0; color: var(--rb-color-muted-text); line-height: 1.5; font-size: 1rem; }
 fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--rb-color-border); border-radius: 12px; }
 legend { padding: 0 6px; color: var(--rb-color-ink); font-size: .78rem; font-weight: 800; }
 .field-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.auth-form ion-item { --background: transparent; --padding-start: 0; --inner-padding-end: 0; --min-height: 54px; }
+.auth-form ion-item { --background: transparent; --padding-start: 12px; --inner-padding-end: 10px; --min-height: 64px; margin: 0; border: 1px solid var(--rb-color-border); border-radius: 12px; }
+.auth-form ion-item ion-icon { color: var(--rb-color-muted-text); font-size: 1.2rem; }
 .auth-form ion-label { color: var(--rb-color-muted-text); font-size: .82rem; }
+:host-context(.rb-modal--login) .login-field { display: grid; gap: 8px; }
+:host-context(.rb-modal--login) .auth-modal-content { max-height: calc(100vh - 100px); }
+:host-context(.rb-modal--login) .login-field > ion-label { color: var(--rb-color-ink); font-size: 1rem; font-weight: 500; }
 .auth-form ion-input, .auth-form ion-select { color: var(--rb-color-ink); }
 .auth-form ion-button { margin: 0; --border-radius: 10px; font-weight: 750; text-transform: none; }
 .primary-action { --background: var(--rb-color-green); --background-hover: #087e35; --color: #fff; }
-.secondary-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; }
-.secondary-actions ion-button { --color: var(--rb-color-blue); font-size: .88rem; }
-.field-icon { align-self: end; min-height: 34px; --color: var(--rb-color-muted-text); font-size: .88rem; }
+.secondary-actions { display: grid; justify-items: center; gap: 4px; margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--rb-color-border); color: var(--rb-color-muted-text); font-size: .96rem; }
+.secondary-actions ion-button { --color: var(--rb-color-green); font-size: 1rem; }
+.field-icon { align-self: center; min-height: 34px; --color: var(--rb-color-muted-text); font-size: .88rem; }
+.forgot-action { justify-self: end; margin: -8px -8px 0 0 !important; --color: var(--rb-color-green); font-size: .96rem; }
 .form-feedback { display: block; padding: 10px 12px; border-radius: 9px; line-height: 1.4; }
 .verification-state { display: grid; justify-items: center; gap: 10px; padding: 12px 4px 4px; text-align: center; }
 .verification-state p { margin: 0 0 8px; color: var(--rb-color-muted-text); line-height: 1.5; }
@@ -27,4 +32,14 @@ legend { padding: 0 6px; color: var(--rb-color-ink); font-size: .78rem; font-wei
   .modal-header { padding-inline: 16px; }
   .auth-form { padding-inline: 16px; }
   .field-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  :host-context(.rb-modal--login) { height: 100%; }
+  :host-context(.rb-modal--login) .modal-header { padding: 40px 36px 10px; }
+  :host-context(.rb-modal--login) .modal-eyebrow { margin-bottom: 32px; font-size: 1.55rem; letter-spacing: -.04em; text-transform: none; }
+  :host-context(.rb-modal--login) .auth-form { gap: 26px; padding: 20px 36px 34px; }
+  :host-context(.rb-modal--login) .login-field { gap: 12px; }
+  :host-context(.rb-modal--login) .primary-action { height: 74px; --padding-top: 0; --padding-bottom: 0; font-size: 1.08rem; }
+  :host-context(.rb-modal--login) .secondary-actions { gap: 6px; padding-top: 28px; }
 }

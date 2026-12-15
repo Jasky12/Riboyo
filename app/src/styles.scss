@@ -47,8 +47,8 @@ body {
 }
 
 ion-modal.rb-modal {
-  --width: min(92vw, 520px);
-  --max-width: 520px;
+  --width: min(92vw, 560px);
+  --max-width: 560px;
   --height: auto;
   --max-height: 90vh;
   --border-radius: 18px;
@@ -56,5 +56,10 @@ ion-modal.rb-modal {
 }
 
 ion-modal.rb-modal--register { --width: min(94vw, 720px); --max-width: 720px; }
+ion-modal.rb-modal--login { --max-height: calc(100vh - 30px); }
 ion-modal.rb-modal--roles { --width: min(92vw, 620px); --max-width: 620px; }
 ion-modal.rb-modal::part(content) { overflow: hidden; border: 1px solid var(--rb-color-border); }
+
+@media (max-width: 640px) {
+  ion-modal.rb-modal--login { --width: min(94vw, 600px); --max-width: 600px; --height: calc(100vh - 30px); --max-height: calc(100vh - 30px); }
+}

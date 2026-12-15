@@ -15,6 +15,7 @@ export const EXTRA_DICTIONARIES: Record<LocaleCode, ExtraDictionary> = {
     'public.trust': 'Acceso por rol · contexto de sucursal · sesiones protegidas',
     'public.roleHint': 'Una experiencia preparada para propietarios, equipos de sala, cocina y bar.',
     'public.footer': 'Etapa A · entorno local de validación',
+    'auth.loginIntro': 'Accede a tu cuenta de Riboyo.', 'auth.emailPlaceholder': 'nombre@ejemplo.com', 'auth.passwordPlaceholder': 'Introduce tu contraseña', 'auth.forgotPassword': '¿Olvidaste tu contraseña?', 'auth.noAccount': '¿Todavía no tienes una cuenta?',
     'shell.greeting': 'Hola',
     'shell.role': 'Rol activo',
     'shell.branch': 'Sucursal activa',
@@ -50,6 +51,7 @@ export const EXTRA_DICTIONARIES: Record<LocaleCode, ExtraDictionary> = {
     'public.trust': 'Role-based access · branch context · protected sessions',
     'public.roleHint': 'A focused experience for owners, floor teams, kitchen, and bar.',
     'public.footer': 'Stage A · local validation environment',
+    'auth.loginIntro': 'Sign in to your Riboyo account.', 'auth.emailPlaceholder': 'name@example.com', 'auth.passwordPlaceholder': 'Enter your password', 'auth.forgotPassword': 'Forgot your password?', 'auth.noAccount': "Don't have an account yet?",
     'shell.greeting': 'Hello',
     'shell.role': 'Active role',
     'shell.branch': 'Active branch',
@@ -85,6 +87,7 @@ export const EXTRA_DICTIONARIES: Record<LocaleCode, ExtraDictionary> = {
     'public.trust': 'Accès par rôle · contexte de succursale · sessions protégées',
     'public.roleHint': 'Une expérience pensée pour les propriétaires, la salle, la cuisine et le bar.',
     'public.footer': 'Étape A · environnement local de validation',
+    'auth.loginIntro': 'Accédez à votre compte Riboyo.', 'auth.emailPlaceholder': 'nom@exemple.com', 'auth.passwordPlaceholder': 'Saisissez votre mot de passe', 'auth.forgotPassword': 'Mot de passe oublié ?', 'auth.noAccount': 'Vous n’avez pas encore de compte ?',
     'shell.greeting': 'Bonjour', 'shell.role': 'Rôle actif', 'shell.branch': 'Succursale active', 'shell.profile': 'Mon profil', 'shell.changePassword': 'Changer le mot de passe', 'shell.roles': 'Rôles et permissions', 'shell.logout': 'Se déconnecter', 'shell.title': 'Espace de travail', 'shell.emptyTitle': 'Votre activité commence ici', 'shell.emptyDescription': 'L’accès est protégé et le contexte de votre entreprise est prêt. Les modules opérationnels seront activés aux étapes prévues.',
     'auth.registerIntro': 'Créez l’espace de votre entreprise et sa première succursale.', 'auth.ownerData': 'Données du compte', 'auth.companyData': 'Entreprise', 'auth.branchData': 'Succursale initiale', 'auth.credentials': 'Identifiants', 'auth.confirmPassword': 'Confirmer le mot de passe', 'auth.showPassword': 'Afficher le mot de passe', 'auth.hidePassword': 'Masquer le mot de passe', 'auth.verificationTitle': 'Compte vérifié', 'auth.verificationMessage': 'La vérification simulée de l’étape A est terminée. Vous pouvez ouvrir votre espace protégé.', 'auth.continue': 'Continuer', 'auth.passwordMismatch': 'Les mots de passe ne correspondent pas.',
   },
@@ -104,3 +107,7 @@ export const EXTRA_DICTIONARIES: Record<LocaleCode, ExtraDictionary> = {
     'auth.registerIntro': 'Crea lo spazio della tua azienda e la prima filiale.', 'auth.ownerData': 'Dati account', 'auth.companyData': 'Azienda', 'auth.branchData': 'Filiale iniziale', 'auth.credentials': 'Credenziali', 'auth.confirmPassword': 'Conferma password', 'auth.showPassword': 'Mostra password', 'auth.hidePassword': 'Nascondi password', 'auth.verificationTitle': 'Account verificato', 'auth.verificationMessage': 'La verifica simulata della fase A è completa. Ora puoi aprire il tuo spazio protetto.', 'auth.continue': 'Continua', 'auth.passwordMismatch': 'Le password non coincidono.',
   },
 };
+
+Object.assign(EXTRA_DICTIONARIES.ht, { 'auth.loginIntro': 'Konekte nan kont Riboyo ou.', 'auth.emailPlaceholder': 'non@egzanp.com', 'auth.passwordPlaceholder': 'Ekri modpas ou', 'auth.forgotPassword': 'Ou bliye modpas ou?', 'auth.noAccount': 'Ou poko gen yon kont?' });
+Object.assign(EXTRA_DICTIONARIES.pt, { 'auth.loginIntro': 'Entre na sua conta Riboyo.', 'auth.emailPlaceholder': 'nome@exemplo.com', 'auth.passwordPlaceholder': 'Digite sua senha', 'auth.forgotPassword': 'Esqueceu sua senha?', 'auth.noAccount': 'Ainda não tem uma conta?' });
+Object.assign(EXTRA_DICTIONARIES.it, { 'auth.loginIntro': 'Accedi al tuo account Riboyo.', 'auth.emailPlaceholder': 'nome@esempio.com', 'auth.passwordPlaceholder': 'Inserisci la password', 'auth.forgotPassword': 'Hai dimenticato la password?', 'auth.noAccount': 'Non hai ancora un account?' });
