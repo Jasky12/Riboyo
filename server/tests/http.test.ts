@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../src/http/app.ts';
+
+test('HTTP health and shared demo routes respond with JSON', async () => {
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const healthResponse = await fetch(`${baseUrl}/api/health`);
+    const health = (await healthResponse.json()) as { status: string };
+    assert.equal(healthResponse.status, 200);
+    assert.equal(health.status, 'ok');
+
+    const invalidResponse = await fetch(`${baseUrl}/api/demo/probes`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ label: '', branchId: 'branch_001' }),
+    });
+    const invalidBody = (await invalidResponse.json()) as { error: { code: string } };
+    assert.equal(invalidResponse.status, 400);
+    assert.equal(invalidBody.error.code, 'INVALID_FIELD');
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});

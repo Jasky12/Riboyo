@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Private project documentation (kept locally, never published)
+/documentos/
+/docs/
+/informes/
+/informe_*.txt
+**/README.md
+
+# Angular and build output
+.angular/
+app/.angular/
+dist/
+app/dist/
+server/dist/
+build/
+www/
+coverage/
+
+# Caches and temporary files
+.cache/
+.ionic/
+.tmp/
+tmp/
+temp/
+*.tmp
+*.temp
+*.swp
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Local editor configuration
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Tool output
+playwright-report/
+test-results/

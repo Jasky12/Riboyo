@@ -1,0 +1,131 @@
+<ion-header class="technical-header">
+  <ion-toolbar>
+    <ion-title>Riboyo</ion-title>
+    <ion-item slot="end" lines="none" class="language-picker">
+      <ion-label>{{ 'technical.language' | t }}</ion-label>
+      <ion-select
+        [value]="i18n.locale()"
+        interface="popover"
+        aria-label="Language"
+        (ionChange)="i18n.setLocale($event.detail.value)"
+      >
+        @for (locale of locales; track locale) {
+          <ion-select-option [value]="locale">{{ locale }}</ion-select-option>
+        }
+      </ion-select>
+    </ion-item>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="technical-content">
+  <main class="technical-shell">
+    <section class="hero-block" aria-labelledby="technical-title">
+      <p class="eyebrow">{{ 'technical.eyebrow' | t }}</p>
+      <h1 id="technical-title">{{ 'technical.title' | t }}</h1>
+      <p class="subtitle">{{ 'technical.subtitle' | t }}</p>
+      <p class="description">{{ 'technical.description' | t }}</p>
+      <ion-badge color="success">{{ 'technical.stage' | t }}</ion-badge>
+    </section>
+
+    <section class="status-grid" aria-label="Technical status">
+      <ion-card class="status-card" [class.is-offline]="status() === 'offline'">
+        <ion-card-header>
+          <div class="card-heading">
+            <ion-card-title>{{ 'technical.server' | t }}</ion-card-title>
+            @if (loading()) {
+              <ion-spinner name="dots" />
+            } @else {
+              <span class="status-dot" [class.offline]="status() === 'offline'"></span>
+            }
+          </div>
+        </ion-card-header>
+        <ion-card-content>
+          <strong>{{ statusLabel() | t }}</strong>
+          @if (health(); as health) {
+            <p>{{ 'technical.serverVersion' | t }}: {{ health.version }}</p>
+            <p>{{ 'technical.serverUpdated' | t }}: {{ health.timestamp | date: 'medium' }}</p>
+          }
+        </ion-card-content>
+      </ion-card>
+
+      <ion-card class="status-card">
+        <ion-card-header>
+          <ion-card-title>{{ 'technical.company' | t }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          @if (state(); as state) {
+            <strong>{{ state.company.name }}</strong>
+            <p>{{ state.company.slug }}</p>
+          } @else {
+            <span>{{ 'technical.loading' | t }}</span>
+          }
+        </ion-card-content>
+      </ion-card>
+
+      <ion-card class="status-card">
+        <ion-card-header>
+          <ion-card-title>{{ 'technical.branch' | t }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          @if (state(); as state) {
+            <strong>{{ state.branches[0]?.name }}</strong>
+            <p>{{ state.branches[0]?.city }}</p>
+          } @else {
+            <span>{{ 'technical.loading' | t }}</span>
+          }
+        </ion-card-content>
+      </ion-card>
+    </section>
+
+    @if (error(); as message) {
+      <ion-text color="danger" class="feedback error-feedback">{{ 'technical.error' | t }}: {{ message }}</ion-text>
+    }
+    @if (notice(); as message) {
+      <ion-text color="success" class="feedback">{{ message }}</ion-text>
+    }
+
+    <section class="workspace-grid">
+      <ion-card class="probe-card">
+        <ion-card-header>
+          <ion-card-title>{{ 'technical.probes' | t }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <ion-list lines="full">
+            @for (probe of state()?.probes ?? []; track probe.id) {
+              <ion-item>
+                <ion-label>
+                  <h2>{{ probe.label }}</h2>
+                  <p>{{ probe.id }} · {{ probe.createdAt | date: 'short' }}</p>
+                </ion-label>
+              </ion-item>
+            } @empty {
+              <ion-item>
+                <ion-label>{{ 'technical.noProbes' | t }}</ion-label>
+              </ion-item>
+            }
+          </ion-list>
+        </ion-card-content>
+      </ion-card>
+
+      <ion-card class="action-card">
+        <ion-card-header>
+          <ion-card-title>{{ 'technical.createProbe' | t }}</ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          <ion-item lines="full">
+            <ion-label position="stacked">{{ 'technical.probeLabel' | t }}</ion-label>
+            <input [(ngModel)]="probeLabel" [placeholder]="'technical.probePlaceholder' | t" />
+          </ion-item>
+          <ion-button expand="block" class="primary-action" [disabled]="loading()" (click)="createProbe()">
+            {{ 'technical.createProbe' | t }}
+          </ion-button>
+          <ion-button expand="block" fill="outline" (click)="refresh()">
+            {{ 'technical.refresh' | t }}
+          </ion-button>
+        </ion-card-content>
+      </ion-card>
+    </section>
+
+    <p class="network-note">{{ 'technical.networkNote' | t }}</p>
+  </main>
+</ion-content>
