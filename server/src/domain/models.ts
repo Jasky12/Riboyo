@@ -1,3 +1,5 @@
+import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from './auth-models.ts';
+
 export interface Company {
   id: string;
   name: string;
@@ -24,6 +26,10 @@ export interface SeedData {
   companies: Company[];
   branches: Branch[];
   probes: Probe[];
+  users: StoredUser[];
+  roleAssignments: RoleAssignment[];
+  sessions: AuthSession[];
+  recoveryChallenges: RecoveryChallenge[];
 }
 
 export interface DemoState {

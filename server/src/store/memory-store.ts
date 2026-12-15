@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { seedData } from '../fixtures/seed.js';
+import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
 import type { Branch, Company, CreateProbeInput, DemoState, Probe, SeedData } from '../domain/models.ts';
 
 function clone<T>(value: T): T {
@@ -23,6 +25,10 @@ export class MemoryStore {
     return branch ? clone(branch) : undefined;
   }
 
+  getBranchesForCompany(companyId: string): Branch[] {
+    return clone(this.data.branches.filter((item) => item.companyId === companyId));
+  }
+
   getState(): DemoState {
     const company = this.data.companies[0];
     if (!company) {
@@ -45,5 +51,129 @@ export class MemoryStore {
     };
     this.data.probes.push(probe);
     return clone(probe);
+  }
+
+  getUserById(userId: string): StoredUser | undefined {
+    const user = this.data.users.find((item) => item.id === userId);
+    return user ? clone(user) : undefined;
+  }
+
+  getUserByEmail(email: string): StoredUser | undefined {
+    const user = this.data.users.find((item) => item.email === email);
+    return user ? clone(user) : undefined;
+  }
+
+  listUsers(): StoredUser[] {
+    return clone(this.data.users);
+  }
+
+  createCompany(input: Pick<Company, 'name' | 'slug'>): Company {
+    const company: Company = { id: this.newId('company'), ...input };
+    this.data.companies.push(company);
+    return clone(company);
+  }
+
+  createBranch(input: Omit<Branch, 'id'>): Branch {
+    const branch: Branch = { id: this.newId('branch'), ...input };
+    this.data.branches.push(branch);
+    return clone(branch);
+  }
+
+  createUser(input: Omit<StoredUser, 'id' | 'createdAt' | 'sessionVersion'>): StoredUser {
+    const user: StoredUser = {
+      id: this.newId('user'),
+      createdAt: new Date().toISOString(),
+      sessionVersion: 1,
+      ...input,
+    };
+    this.data.users.push(user);
+    return clone(user);
+  }
+
+  updateUser(userId: string, patch: Partial<Pick<StoredUser, 'displayName' | 'preferredLocale' | 'passwordHash' | 'emailVerifiedAt'>>): StoredUser {
+    const user = this.data.users.find((item) => item.id === userId);
+    if (!user) throw new Error('User not found');
+    Object.assign(user, patch);
+    return clone(user);
+  }
+
+  bumpUserSessionVersion(userId: string): StoredUser {
+    const user = this.data.users.find((item) => item.id === userId);
+    if (!user) throw new Error('User not found');
+    user.sessionVersion += 1;
+    return clone(user);
+  }
+
+  getRoleAssignmentsForUser(userId: string): RoleAssignment[] {
+    return clone(this.data.roleAssignments.filter((item) => item.userId === userId));
+  }
+
+  getRoleAssignment(assignmentId: string): RoleAssignment | undefined {
+    const assignment = this.data.roleAssignments.find((item) => item.id === assignmentId);
+    return assignment ? clone(assignment) : undefined;
+  }
+
+  createRoleAssignment(input: Omit<RoleAssignment, 'id' | 'createdAt'>): RoleAssignment {
+    const assignment: RoleAssignment = {
+      id: this.newId('assignment'),
+      createdAt: new Date().toISOString(),
+      ...input,
+    };
+    this.data.roleAssignments.push(assignment);
+    return clone(assignment);
+  }
+
+  deleteRoleAssignment(assignmentId: string): void {
+    const index = this.data.roleAssignments.findIndex((item) => item.id === assignmentId);
+    if (index >= 0) this.data.roleAssignments.splice(index, 1);
+  }
+
+  createSession(input: Omit<AuthSession, 'id'>): AuthSession {
+    const session: AuthSession = { id: this.newId('session'), ...input };
+    this.data.sessions.push(session);
+    return clone(session);
+  }
+
+  getSessionByTokenHash(tokenHash: string): AuthSession | undefined {
+    const session = this.data.sessions.find((item) => item.tokenHash === tokenHash);
+    return session ? clone(session) : undefined;
+  }
+
+  updateSession(sessionId: string, patch: Partial<Pick<AuthSession, 'activeBranchId' | 'lastSeenAt'>>): AuthSession {
+    const session = this.data.sessions.find((item) => item.id === sessionId);
+    if (!session) throw new Error('Session not found');
+    Object.assign(session, patch);
+    return clone(session);
+  }
+
+  deleteSession(sessionId: string): void {
+    const index = this.data.sessions.findIndex((item) => item.id === sessionId);
+    if (index >= 0) this.data.sessions.splice(index, 1);
+  }
+
+  deleteSessionsForUser(userId: string): void {
+    this.data.sessions = this.data.sessions.filter((item) => item.userId !== userId);
+  }
+
+  createRecoveryChallenge(input: Omit<RecoveryChallenge, 'id'>): RecoveryChallenge {
+    const challenge: RecoveryChallenge = { id: this.newId('recovery'), ...input };
+    this.data.recoveryChallenges.push(challenge);
+    return clone(challenge);
+  }
+
+  getRecoveryChallenge(challengeId: string): RecoveryChallenge | undefined {
+    const challenge = this.data.recoveryChallenges.find((item) => item.id === challengeId);
+    return challenge ? clone(challenge) : undefined;
+  }
+
+  updateRecoveryChallenge(challengeId: string, patch: Partial<Pick<RecoveryChallenge, 'usedAt'>>): RecoveryChallenge {
+    const challenge = this.data.recoveryChallenges.find((item) => item.id === challengeId);
+    if (!challenge) throw new Error('Recovery challenge not found');
+    Object.assign(challenge, patch);
+    return clone(challenge);
+  }
+
+  private newId(prefix: string): string {
+    return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
   }
 }

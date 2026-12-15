@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import type { AddressInfo } from 'node:net';
+import { AuthService } from '../src/application/auth.service.ts';
+import { createApp } from '../src/http/app.ts';
+import { hashPassword } from '../src/security/password.ts';
+import { MemoryStore } from '../src/store/memory-store.ts';
+
+function randomText(prefix: string): string {
+  return `${prefix}-${randomBytes(8).toString('hex')}`;
+}
+
+function randomEmail(prefix: string): string {
+  return `${prefix}-${randomBytes(8).toString('hex')}@example.test`;
+}
+
+function cookieFrom(response: Response, name = 'riboyo_session'): string {
+  const raw = response.headers.get('set-cookie') ?? '';
+  const match = raw.split(',').find((item) => item.trim().startsWith(`${name}=`));
+  assert.ok(match, `expected ${name} cookie`);
+  return match.split(';')[0];
+}
+
+async function jsonRequest(baseUrl: string, path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+  });
+}
+
+async function startApp(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address() as AddressInfo;
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))),
+  };
+}
+
+test('owner registration, session cookies, branch context, profile and tenant isolation work together', async () => {
+  const app = await startApp();
+  const password = randomText('password');
+  const ownerA = { displayName: randomText('Owner A'), email: randomEmail('owner-a'), password, companyName: randomText('Company A'), branchName: randomText('Branch A'), city: 'Santiago' };
+  const ownerB = { displayName: randomText('Owner B'), email: randomEmail('owner-b'), password: randomText('password'), companyName: randomText('Company B'), branchName: randomText('Branch B'), city: 'Valparaíso' };
+
+  try {
+    const registerA = await jsonRequest(app.baseUrl, '/api/auth/register', { method: 'POST', body: JSON.stringify(ownerA) });
+    assert.equal(registerA.status, 201);
+    const cookieA = cookieFrom(registerA);
+    const profileA = (await registerA.json()).profile;
+    assert.equal(profileA.user.email, ownerA.email.toLowerCase());
+    assert.deepEqual(profileA.permissions.includes('roles:manage'), true);
+    assert.equal(profileA.branches.length, 1);
+
+    const meA = await jsonRequest(app.baseUrl, '/api/auth/me', { headers: { cookie: cookieA } });
+    assert.equal((await meA.json()).profile.user.id, profileA.user.id);
+
+    const branchSwitch = await jsonRequest(app.baseUrl, '/api/auth/session/branch', {
+      method: 'PATCH',
+      headers: { cookie: cookieA },
+      body: JSON.stringify({ branchId: profileA.branches[0].id }),
+    });
+    assert.equal(branchSwitch.status, 200);
+    assert.equal((await branchSwitch.json()).profile.activeBranchId, profileA.branches[0].id);
+
+    const foreignBranch = await jsonRequest(app.baseUrl, '/api/auth/session/branch', {
+      method: 'PATCH',
+      headers: { cookie: cookieA },
+      body: JSON.stringify({ branchId: 'branch_001' }),
+    });
+    assert.equal(foreignBranch.status, 403);
+
+    const registerB = await jsonRequest(app.baseUrl, '/api/auth/register', { method: 'POST', body: JSON.stringify(ownerB) });
+    assert.equal(registerB.status, 201);
+    const profileB = (await registerB.json()).profile;
+    const cookieB = cookieFrom(registerB);
+
+    const usersA = await jsonRequest(app.baseUrl, '/api/auth/users', { headers: { cookie: cookieA } });
+    const usersAJson = await usersA.json();
+    assert.equal(usersAJson.users.length, 1);
+    assert.equal(usersAJson.users[0].id, profileA.user.id);
+
+    const crossTenant = await jsonRequest(app.baseUrl, `/api/auth/users/${profileB.user.id}`, { headers: { cookie: cookieA } });
+    assert.equal(crossTenant.status, 404);
+
+    const updateProfile = await jsonRequest(app.baseUrl, '/api/auth/profile', {
+      method: 'PATCH',
+      headers: { cookie: cookieB },
+      body: JSON.stringify({ displayName: ownerB.displayName + ' updated', preferredLocale: 'en' }),
+    });
+    assert.equal(updateProfile.status, 200);
+    assert.equal((await updateProfile.json()).profile.user.preferredLocale, 'en');
+
+    const logout = await jsonRequest(app.baseUrl, '/api/auth/logout', { method: 'POST', headers: { cookie: cookieB } });
+    assert.equal(logout.status, 200);
+    const afterLogout = await jsonRequest(app.baseUrl, '/api/auth/me', { headers: { cookie: cookieB } });
+    assert.equal((await afterLogout.json()).authenticated, false);
+  } finally {
+    await app.close();
+  }
+});
+
+test('recovery uses a one-use browser-bound challenge and revokes previous sessions', async () => {
+  const app = await startApp();
+  const oldPassword = randomText('old-password');
+  const newPassword = randomText('new-password');
+  const owner = { displayName: randomText('Recovery Owner'), email: randomEmail('recovery'), password: oldPassword, companyName: randomText('Recovery Company'), branchName: randomText('Recovery Branch'), city: 'Santiago' };
+  try {
+    const register = await jsonRequest(app.baseUrl, '/api/auth/register', { method: 'POST', body: JSON.stringify(owner) });
+    const oldCookie = cookieFrom(register);
+    const request = await jsonRequest(app.baseUrl, '/api/auth/recovery/request', { method: 'POST', body: JSON.stringify({ email: owner.email }) });
+    assert.equal(request.status, 200);
+    const recoveryCookie = cookieFrom(request, 'riboyo_recovery');
+    const confirm = await jsonRequest(app.baseUrl, '/api/auth/recovery/confirm', {
+      method: 'POST',
+      headers: { cookie: recoveryCookie },
+      body: JSON.stringify({ newPassword }),
+    });
+    assert.equal(confirm.status, 200);
+
+    const revoked = await jsonRequest(app.baseUrl, '/api/auth/me', { headers: { cookie: oldCookie } });
+    assert.equal((await revoked.json()).authenticated, false);
+    const oldLogin = await jsonRequest(app.baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: owner.email, password: oldPassword }) });
+    assert.equal(oldLogin.status, 401);
+    const newLogin = await jsonRequest(app.baseUrl, '/api/auth/login', { method: 'POST', body: JSON.stringify({ email: owner.email, password: newPassword }) });
+    assert.equal(newLogin.status, 200);
+
+    const reused = await jsonRequest(app.baseUrl, '/api/auth/recovery/confirm', {
+      method: 'POST',
+      headers: { cookie: recoveryCookie },
+      body: JSON.stringify({ newPassword: randomText('unused-password') }),
+    });
+    assert.equal(reused.status, 400);
+  } finally {
+    await app.close();
+  }
+});
+
+test('role authorization denies self-escalation and revokes parallel sessions', () => {
+  const store = new MemoryStore();
+  const service = new AuthService(store);
+  const ownerPassword = randomText('owner-password');
+  const owner = service.registerOwner({
+    displayName: randomText('Owner'),
+    email: randomEmail('owner'),
+    password: ownerPassword,
+    companyName: randomText('Company'),
+    branchName: randomText('Branch'),
+    city: 'Santiago',
+  });
+  const employeePassword = randomText('employee-password');
+  const employee = store.createUser({
+    email: randomEmail('employee'),
+    displayName: randomText('Employee'),
+    companyId: owner.profile.user.companyId,
+    status: 'active',
+    preferredLocale: 'es',
+    emailVerifiedAt: new Date().toISOString(),
+    passwordHash: hashPassword(employeePassword),
+  });
+
+  const secondBranch = store.createBranch({
+    companyId: owner.profile.user.companyId as string,
+    name: randomText('Second Branch'),
+    slug: randomText('second-branch'),
+    city: 'Concepción',
+  });
+  const switched = service.switchBranch(owner.sessionToken, secondBranch.id);
+  assert.equal(switched.activeBranchId, secondBranch.id);
+
+  const assignment = service.assignRole(owner.sessionToken, { targetUserId: employee.id, role: 'waiter', branchId: owner.profile.branches[0].id });
+  assert.equal(assignment.role, 'waiter');
+  assert.throws(() => service.assignRole(owner.sessionToken, { targetUserId: owner.profile.user.id, role: 'branch_admin', branchId: owner.profile.branches[0].id }), /own privileges/);
+  service.revokeRole(owner.sessionToken, assignment.id);
+
+  const secondSession = service.login({ email: owner.profile.user.email, password: ownerPassword }).sessionToken;
+  const changed = service.changePassword(owner.sessionToken, { currentPassword: ownerPassword, newPassword: randomText('changed-password') });
+  assert.ok(changed.sessionToken);
+  assert.equal(service.getProfile(secondSession), null);
+});
+
+test('unsafe requests reject non-private origins', async () => {
+  const app = await startApp();
+  try {
+    const response = await jsonRequest(app.baseUrl, '/api/auth/logout', { method: 'POST', headers: { origin: 'https://attacker.example' } });
+    assert.equal(response.status, 403);
+  } finally {
+    await app.close();
+  }
+});
