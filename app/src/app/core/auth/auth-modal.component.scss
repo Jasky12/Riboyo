@@ -1,8 +1,12 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .auth-modal-content {
+  flex: 1;
+  min-height: 0;
   --background: var(--rb-color-surface);
 }
 
