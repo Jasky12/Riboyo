@@ -45,3 +45,16 @@ body {
   color: var(--rb-color-ink);
   font-family: var(--ion-font-family);
 }
+
+ion-modal.rb-modal {
+  --width: min(92vw, 520px);
+  --max-width: 520px;
+  --height: auto;
+  --max-height: 90vh;
+  --border-radius: 18px;
+  --box-shadow: 0 24px 80px rgb(16 27 58 / 24%);
+}
+
+ion-modal.rb-modal--register { --width: min(94vw, 720px); --max-width: 720px; }
+ion-modal.rb-modal--roles { --width: min(92vw, 620px); --max-width: 620px; }
+ion-modal.rb-modal::part(content) { overflow: hidden; border: 1px solid var(--rb-color-border); }

@@ -13,6 +13,11 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
     return;
   }
 
+  if (typeof error === 'object' && error !== null && 'status' in error && (error as { status?: unknown }).status === 413) {
+    response.status(413).json({ error: { code: 'REQUEST_TOO_LARGE', message: 'Request body is too large', details: null } });
+    return;
+  }
+
   console.error(error);
   response.status(500).json({
     error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error', details: null },

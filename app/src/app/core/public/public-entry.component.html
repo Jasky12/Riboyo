@@ -1,0 +1,20 @@
+<ion-content [fullscreen]="true" class="public-content">
+  <header class="public-header">
+    <div class="brand-lockup"><span class="brand-mark" aria-hidden="true">R</span><span>Riboyo</span></div>
+    <ion-item lines="none" class="language-picker"><ion-label>{{ 'technical.language' | t }}</ion-label><ion-select [value]="i18n.locale()" interface="popover" [attr.aria-label]="'technical.language' | t" (ionChange)="i18n.setLocale($event.detail.value)">@for (locale of locales; track locale) { <ion-select-option [value]="locale">{{ locale }}</ion-select-option> }</ion-select></ion-item>
+  </header>
+  <main class="public-shell">
+    <section class="public-hero" aria-labelledby="public-title">
+      <p class="eyebrow">{{ 'public.eyebrow' | t }}</p>
+      <h1 id="public-title">{{ 'public.title' | t }}</h1>
+      <p class="slogan">{{ 'public.slogan' | t }}</p>
+      <p class="description">{{ 'public.description' | t }}</p>
+      <div class="hero-actions"><ion-button class="primary-action" (click)="open('login')">{{ 'public.login' | t }}</ion-button><ion-button fill="outline" (click)="open('register')">{{ 'public.register' | t }}</ion-button></div>
+      <ion-button class="recover-action" fill="clear" (click)="open('recovery-request')">{{ 'public.recover' | t }}</ion-button>
+    </section>
+    <section class="public-trust" aria-label="Riboyo"><div class="trust-line"><span class="trust-dot"></span><span>{{ 'public.trust' | t }}</span></div><ion-text>{{ 'public.roleHint' | t }}</ion-text></section>
+    @if (auth.profile(); as profile) { <section class="resume-card"><div><span class="resume-label">{{ 'shell.greeting' | t }},</span><strong>{{ profile.user.displayName }}</strong><small>{{ profile.user.email }}</small></div><ion-button fill="outline" (click)="continueToWorkspace()">{{ 'public.continue' | t }}</ion-button></section> }
+    <p class="public-footer">{{ 'public.footer' | t }}</p>
+  </main>
+</ion-content>
+@if (modalMode(); as mode) { <rb-auth-modal-host [open]="true" [mode]="mode" [profile]="auth.profile()" (closed)="close()" (completed)="complete($event)" /> }

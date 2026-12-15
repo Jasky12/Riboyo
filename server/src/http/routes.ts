@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { DemoService } from '../application/demo.service.ts';
+import { technicalOnlyGuard } from './auth-middleware.ts';
 
 export function createApiRouter(service: DemoService): Router {
   const router = Router();
@@ -13,11 +14,11 @@ export function createApiRouter(service: DemoService): Router {
     });
   });
 
-  router.get('/demo/state', (_request, response) => {
+  router.get('/demo/state', technicalOnlyGuard, (_request, response) => {
     response.json(service.getState());
   });
 
-  router.post('/demo/probes', (request, response) => {
+  router.post('/demo/probes', technicalOnlyGuard, (request, response) => {
     response.status(201).json(service.createProbe(request.body));
   });
 

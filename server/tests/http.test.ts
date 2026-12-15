@@ -17,12 +17,22 @@ test('HTTP health and shared demo routes respond with JSON', async () => {
 
     const invalidResponse = await fetch(`${baseUrl}/api/demo/probes`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-riboyo-technical': '1' },
       body: JSON.stringify({ label: '', branchId: 'branch_001' }),
     });
     const invalidBody = (await invalidResponse.json()) as { error: { code: string } };
     assert.equal(invalidResponse.status, 400);
     assert.equal(invalidBody.error.code, 'INVALID_FIELD');
+
+    const deniedResponse = await fetch(`${baseUrl}/api/demo/state`);
+    assert.equal(deniedResponse.status, 404);
+
+    const oversizedResponse = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      body: JSON.stringify({ email: 'a'.repeat(20_000), password: 'x' }),
+      headers: { 'content-type': 'application/json' },
+    });
+    assert.equal(oversizedResponse.status, 413);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }

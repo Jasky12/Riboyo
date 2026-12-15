@@ -1,23 +1,25 @@
-<ion-header>
+<ion-header class="workspace-header">
   <ion-toolbar>
-    <ion-title>{{ 'technical.protected' | t }}</ion-title>
+    <ion-title><span class="brand-mark" aria-hidden="true">R</span> Riboyo</ion-title>
+    <div slot="end" class="header-actions">
+      @if (auth.profile(); as profile) { <span class="header-user">{{ profile.user.displayName }}</span> }
+      <ion-button fill="clear" (click)="open('profile')">{{ 'shell.profile' | t }}</ion-button>
+      <ion-button fill="clear" (click)="logout()">{{ 'shell.logout' | t }}</ion-button>
+    </div>
   </ion-toolbar>
 </ion-header>
-
-<ion-content class="protected-content">
-  <main class="protected-shell">
-    <ion-card>
-      <ion-card-header>
-        <ion-card-title>{{ 'technical.protected' | t }}</ion-card-title>
-      </ion-card-header>
-      <ion-card-content>
-        @if (auth.profile(); as profile) {
-          <p><strong>{{ profile.user.displayName }}</strong></p>
-          <p>{{ profile.user.email }}</p>
-          <ion-badge color="success">{{ 'technical.authenticated' | t }}</ion-badge>
-          <p>{{ 'auth.currentBranch' | t }}: {{ profile.activeBranchId || ('auth.noBranches' | t) }}</p>
-        }
-      </ion-card-content>
-    </ion-card>
-  </main>
+<ion-content [fullscreen]="true" class="protected-content">
+  @if (auth.profile(); as profile) {
+    <main class="workspace-shell">
+      <section class="workspace-intro"><p class="eyebrow">{{ 'shell.title' | t }}</p><h1>{{ 'shell.greeting' | t }}, {{ profile.user.displayName }}</h1><p>{{ 'shell.emptyDescription' | t }}</p></section>
+      <section class="context-grid" aria-label="{{ 'shell.title' | t }}">
+        <div class="context-card"><span>{{ 'shell.role' | t }}</span><strong>{{ roleLabel(profile.roles[0]?.role) | t }}</strong><ion-badge color="success">{{ 'technical.authenticated' | t }}</ion-badge></div>
+        <div class="context-card"><span>{{ 'shell.branch' | t }}</span><strong>{{ activeBranchName() }}</strong>@if (profile.branches.length > 1) { <ion-button fill="clear" (click)="open('branch')">{{ 'technical.switchBranch' | t }}</ion-button> }</div>
+        <div class="context-card"><span>{{ 'auth.email' | t }}</span><strong>{{ profile.user.email }}</strong><ion-button fill="clear" (click)="open('change-password')">{{ 'shell.changePassword' | t }}</ion-button></div>
+      </section>
+      <section class="empty-state"><div class="empty-mark" aria-hidden="true">✦</div><h2>{{ 'shell.emptyTitle' | t }}</h2><p>{{ 'shell.emptyDescription' | t }}</p><div class="empty-actions">@if (profile.permissions.includes('users:read')) { <ion-button fill="outline" (click)="open('roles')">{{ 'shell.roles' | t }}</ion-button> }<ion-button class="primary-action" (click)="open('profile')">{{ 'shell.profile' | t }}</ion-button></div></section>
+      <p class="workspace-note">{{ 'public.footer' | t }}</p>
+    </main>
+  }
 </ion-content>
+@if (modalMode(); as mode) { <rb-auth-modal-host [open]="true" [mode]="mode" [profile]="auth.profile()" (closed)="close()" (completed)="complete($event)" /> }

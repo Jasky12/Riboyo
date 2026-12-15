@@ -40,13 +40,13 @@ export function createAuthRouter(service: AuthService): Router {
   router.post('/auth/recovery/request', (request, response) => {
     const result = service.requestRecovery(request.body);
     if (result.recoveryCookie) setHttpOnlyCookie(response, RECOVERY_COOKIE, result.recoveryCookie, RECOVERY_MAX_AGE);
-    response.json({ accepted: result.accepted, code: 'RECOVERY_REQUEST_ACCEPTED' });
+    response.json({ accepted: result.accepted });
   });
 
   router.post('/auth/recovery/confirm', (request, response) => {
     service.confirmRecovery(readCookie(request, RECOVERY_COOKIE), request.body);
     clearHttpOnlyCookie(response, RECOVERY_COOKIE);
-    response.json({ accepted: true, code: 'RECOVERY_COMPLETED' });
+    response.json({ accepted: true });
   });
 
   router.patch('/auth/profile', (request, response) => {

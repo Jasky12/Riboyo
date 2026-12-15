@@ -1,91 +1,45 @@
-<ion-header>
-  <ion-toolbar>
-    <ion-title>{{ titleKey() | t }}</ion-title>
-    <ion-buttons slot="end">
-      <ion-button fill="clear" [attr.aria-label]="'auth.close' | t" (click)="closed.emit()">{{ 'auth.close' | t }}</ion-button>
-    </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+<div class="modal-header">
+  <div>
+    <p class="modal-eyebrow">Riboyo</p>
+    <h2>{{ titleKey() | t }}</h2>
+  </div>
+  <ion-buttons>
+    <ion-button class="icon-button" fill="clear" [attr.aria-label]="'auth.close' | t" (click)="closed.emit()"><span aria-hidden="true">×</span></ion-button>
+  </ion-buttons>
+</div>
 
 <ion-content class="auth-modal-content">
-  <form class="auth-form" (ngSubmit)="submit()">
-    @if (errorKey(); as error) {
-      <ion-text color="danger" class="form-feedback">{{ error | t }}</ion-text>
-    }
-    @if (noticeKey(); as notice) {
-      <ion-text color="success" class="form-feedback">{{ notice | t }}</ion-text>
-    }
+  <form class="auth-form" (ngSubmit)="submit()" novalidate>
+    @if (errorKey(); as error) { <ion-text color="danger" class="form-feedback" role="alert">{{ error | t }}</ion-text> }
+    @if (noticeKey(); as notice) { <ion-text color="success" class="form-feedback" role="status">{{ notice | t }}</ion-text> }
 
     @switch (mode) {
       @case ('login') {
-        <ion-item>
-          <ion-label position="stacked">{{ 'auth.email' | t }}</ion-label>
-          <ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" />
-        </ion-item>
-        <ion-item>
-          <ion-label position="stacked">{{ 'auth.password' | t }}</ion-label>
-          <ion-input [(ngModel)]="form.password" name="password" type="password" autocomplete="current-password" />
-        </ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">
-          @if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitLogin' | t }} }
-        </ion-button>
-        <div class="secondary-actions">
-          <ion-button fill="clear" type="button" (click)="chooseMode('register')">{{ 'technical.register' | t }}</ion-button>
-          <ion-button fill="clear" type="button" (click)="chooseMode('recovery-request')">{{ 'technical.recover' | t }}</ion-button>
-        </div>
+        <p class="modal-intro">{{ 'public.description' | t }}</p>
+        <ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item>
+        <ion-item><ion-label position="stacked">{{ 'auth.password' | t }}</ion-label><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('login')" autocomplete="current-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('login') | t" (click)="togglePassword('login')"><span aria-hidden="true">{{ passwordType('login') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item>
+        <ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">@if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitLogin' | t }} }</ion-button>
+        <div class="secondary-actions"><ion-button fill="clear" type="button" (click)="chooseMode('register')">{{ 'public.register' | t }}</ion-button><ion-button fill="clear" type="button" (click)="chooseMode('recovery-request')">{{ 'public.recover' | t }}</ion-button></div>
       }
       @case ('register') {
-        <ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.password' | t }}</ion-label><ion-input [(ngModel)]="form.password" name="password" type="password" autocomplete="new-password" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.companyName' | t }}</ion-label><ion-input [(ngModel)]="form.companyName" name="companyName" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.branchName' | t }}</ion-label><ion-input [(ngModel)]="form.branchName" name="branchName" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.city' | t }}</ion-label><ion-input [(ngModel)]="form.city" name="city" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale"><ion-select-option value="es">es</ion-select-option><ion-select-option value="en">en</ion-select-option><ion-select-option value="fr">fr</ion-select-option><ion-select-option value="ht">ht</ion-select-option><ion-select-option value="pt">pt</ion-select-option><ion-select-option value="it">it</ion-select-option></ion-select></ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRegister' | t }}</ion-button>
-        <ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'technical.login' | t }}</ion-button>
-        <ion-text class="helper-text">{{ 'auth.simulatedVerification' | t }}</ion-text>
+        <p class="modal-intro">{{ 'auth.registerIntro' | t }}</p>
+        <fieldset><legend>{{ 'auth.ownerData' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item></div></fieldset>
+        <fieldset><legend>{{ 'auth.companyData' | t }}</legend><ion-item><ion-label position="stacked">{{ 'auth.companyName' | t }}</ion-label><ion-input [(ngModel)]="form.companyName" name="companyName" autocomplete="organization" /></ion-item></fieldset>
+        <fieldset><legend>{{ 'auth.branchData' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.branchName' | t }}</ion-label><ion-input [(ngModel)]="form.branchName" name="branchName" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.city' | t }}</ion-label><ion-input [(ngModel)]="form.city" name="city" autocomplete="address-level2" /></ion-item></div></fieldset>
+        <fieldset><legend>{{ 'auth.credentials' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.password' | t }}</ion-label><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('register')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('register') | t" (click)="togglePassword('register')"><span aria-hidden="true">{{ passwordType('register') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.confirmPassword" name="confirmPassword" [type]="passwordType('register-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('register-confirm') | t" (click)="togglePassword('register-confirm')"><span aria-hidden="true">{{ passwordType('register-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <ion-select-option [value]="locale">{{ locale }}</ion-select-option> }</ion-select></ion-item></fieldset>
+        <ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">@if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitRegister' | t }} }</ion-button><ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'public.login' | t }}</ion-button>
       }
       @case ('recovery-request') {
-        <ion-text class="helper-text">{{ 'auth.recoveryHint' | t }}</ion-text>
-        <ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" /></ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecovery' | t }}</ion-button>
-        <ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'technical.login' | t }}</ion-button>
+        <p class="modal-intro">{{ 'auth.recoveryHint' | t }}</p><ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecovery' | t }}</ion-button><ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'public.login' | t }}</ion-button>
       }
       @case ('recovery-confirm') {
-        <ion-text class="helper-text">{{ 'auth.recoveryHint' | t }}</ion-text>
-        <ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" type="password" autocomplete="new-password" /></ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecoveryConfirm' | t }}</ion-button>
+        <p class="modal-intro">{{ 'auth.recoveryHint' | t }}</p><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" [type]="passwordType('recovery')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('recovery') | t" (click)="togglePassword('recovery')"><span aria-hidden="true">{{ passwordType('recovery') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPasswordConfirm" name="newPasswordConfirm" [type]="passwordType('recovery-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('recovery-confirm') | t" (click)="togglePassword('recovery-confirm')"><span aria-hidden="true">{{ passwordType('recovery-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecoveryConfirm' | t }}</ion-button>
       }
-      @case ('profile') {
-        <ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale"><ion-select-option value="es">es</ion-select-option><ion-select-option value="en">en</ion-select-option><ion-select-option value="fr">fr</ion-select-option><ion-select-option value="ht">ht</ion-select-option><ion-select-option value="pt">pt</ion-select-option><ion-select-option value="it">it</ion-select-option></ion-select></ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitProfile' | t }}</ion-button>
-      }
-      @case ('change-password') {
-        <ion-item><ion-label position="stacked">{{ 'auth.currentPassword' | t }}</ion-label><ion-input [(ngModel)]="form.currentPassword" name="currentPassword" type="password" autocomplete="current-password" /></ion-item>
-        <ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" type="password" autocomplete="new-password" /></ion-item>
-        <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitPassword' | t }}</ion-button>
-      }
-      @case ('branch') {
-        @if (profile?.branches?.length) {
-          <ion-item><ion-label position="stacked">{{ 'auth.selectBranch' | t }}</ion-label><ion-select [(ngModel)]="form.branchId" name="branchId">@for (branch of profile?.branches ?? []; track branch.id) { <ion-select-option [value]="branch.id">{{ branch.name }} · {{ branch.city }}</ion-select-option> }</ion-select></ion-item>
-          <ion-button expand="block" type="submit" [disabled]="busy()">{{ 'auth.selectBranchAction' | t }}</ion-button>
-        } @else {
-          <ion-text class="helper-text">{{ 'auth.noBranches' | t }}</ion-text>
-        }
-      }
-      @case ('roles') {
-        <ion-text class="helper-text">{{ 'auth.roleManagement' | t }}</ion-text>
-        <ion-list>
-          @for (role of roles; track role.code) {
-            <ion-item><ion-label>{{ role.label | t }}</ion-label><ion-badge slot="end" color="light">{{ role.code }}</ion-badge></ion-item>
-          }
-        </ion-list>
-        @if (profile; as current) {
-          <ion-text class="helper-text">{{ 'auth.permissionList' | t }}: {{ current.permissions.join(', ') }}</ion-text>
-        }
-      }
+      @case ('verification') { <div class="verification-state"><div class="verification-mark" aria-hidden="true">✓</div><h3>{{ 'auth.verificationTitle' | t }}</h3><p>{{ 'auth.verificationMessage' | t }}</p><ion-button class="primary-action" expand="block" type="button" (click)="continueVerification()">{{ 'auth.continue' | t }}</ion-button></div> }
+      @case ('profile') { <ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <ion-select-option [value]="locale">{{ locale }}</ion-select-option> }</ion-select></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitProfile' | t }}</ion-button> }
+      @case ('change-password') { <div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.currentPassword' | t }}</ion-label><ion-input [(ngModel)]="form.currentPassword" name="currentPassword" [type]="passwordType('current')" autocomplete="current-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('current') | t" (click)="togglePassword('current')"><span aria-hidden="true">{{ passwordType('current') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" [type]="passwordType('new')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('new') | t" (click)="togglePassword('new')"><span aria-hidden="true">{{ passwordType('new') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPasswordConfirm" name="newPasswordConfirm" [type]="passwordType('new-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('new-confirm') | t" (click)="togglePassword('new-confirm')"><span aria-hidden="true">{{ passwordType('new-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitPassword' | t }}</ion-button> }
+      @case ('branch') { @if (profile?.branches?.length) { <ion-item><ion-label position="stacked">{{ 'auth.selectBranch' | t }}</ion-label><ion-select [(ngModel)]="form.branchId" name="branchId">@for (branch of profile?.branches ?? []; track branch.id) { <ion-select-option [value]="branch.id">{{ branch.name }} · {{ branch.city }}</ion-select-option> }</ion-select></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.selectBranchAction' | t }}</ion-button> } @else { <ion-text class="modal-intro">{{ 'auth.noBranches' | t }}</ion-text> } }
+      @case ('roles') { <ion-text class="modal-intro">{{ 'auth.roleManagement' | t }}</ion-text><ion-list>@for (role of roles; track role.code) { <ion-item><ion-label>{{ role.label | t }}</ion-label><ion-badge slot="end" color="light">{{ role.code }}</ion-badge></ion-item> }</ion-list>@if (profile; as current) { <ion-text class="modal-intro">{{ 'auth.permissionList' | t }}: {{ current.permissions.join(', ') }}</ion-text> } }
     }
   </form>
 </ion-content>

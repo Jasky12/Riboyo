@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
@@ -25,6 +24,7 @@ import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ApiClientService, AuthProfile, RoleCode, DemoStateResponse, HealthResponse } from '../http/api-client.service';
 import { AuthModalComponent, AuthModalMode, AuthModalResult } from '../auth/auth-modal.component';
+import { TechnicalProbeModalComponent } from './technical-probe-modal.component';
 import { AuthService } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
 import { TranslatePipe } from '../i18n/translate.pipe';
@@ -36,7 +36,6 @@ type ConnectionStatus = 'checking' | 'online' | 'offline';
   selector: 'rb-technical-screen',
   standalone: true,
   imports: [
-    DatePipe,
     FormsModule,
     IonBadge,
     IonButton,
@@ -57,6 +56,7 @@ type ConnectionStatus = 'checking' | 'online' | 'offline';
     IonTitle,
     IonToolbar,
     AuthModalComponent,
+    TechnicalProbeModalComponent,
     TranslatePipe,
   ],
   templateUrl: './technical-screen.component.html',
@@ -77,6 +77,7 @@ export class TechnicalScreenComponent {
   readonly notice = signal<string | null>(null);
   readonly modalMode = signal<AuthModalMode | null>(null);
   readonly authNotice = signal<TranslationKey | null>(null);
+  readonly probeModalOpen = signal(false);
   probeLabel = '';
 
   constructor() {
@@ -128,6 +129,7 @@ export class TechnicalScreenComponent {
         this.notice.set(this.i18n.translate('technical.probeCreated'));
         this.loading.set(false);
         this.error.set(null);
+        this.probeModalOpen.set(false);
       },
       error: (error: Error) => {
         this.loading.set(false);
@@ -140,6 +142,9 @@ export class TechnicalScreenComponent {
     this.authNotice.set(null);
     this.modalMode.set(mode);
   }
+
+  openProbeModal(): void { this.probeModalOpen.set(true); }
+  closeProbeModal(): void { this.probeModalOpen.set(false); }
 
   closeAuth(): void {
     this.modalMode.set(null);
@@ -180,5 +185,9 @@ export class TechnicalScreenComponent {
     if (this.status() === 'online') return 'technical.serverOnline';
     if (this.status() === 'offline') return 'technical.serverOffline';
     return 'technical.serverChecking';
+  }
+
+  formatDate(value: string): string {
+    return this.i18n.formatDate(value);
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { DICTIONARIES } from './dictionaries';
+import { EXTRA_DICTIONARIES } from './extra-dictionaries';
 import { Dictionary, LocaleCode, SUPPORTED_LOCALES, TranslationKey } from './i18n.types';
 
 const PREFERENCE_KEY = 'riboyo-language-preference';
@@ -10,7 +11,11 @@ export class I18nService {
   readonly locale = signal<LocaleCode>(this.readInitialLocale());
 
   translate(key: TranslationKey): string {
-    return this.dictionaries[this.locale()][key] ?? this.dictionaries.es[key] ?? key;
+    return this.dictionaries[this.locale()][key]
+      ?? EXTRA_DICTIONARIES[this.locale()][key]
+      ?? this.dictionaries.es[key]
+      ?? EXTRA_DICTIONARIES.es[key]
+      ?? key;
   }
 
   setLocale(locale: LocaleCode): void {
@@ -19,11 +24,16 @@ export class I18nService {
   }
 
   hasKey(locale: LocaleCode, key: TranslationKey): boolean {
-    return Boolean(this.dictionaries[locale]?.[key]);
+    return Boolean(this.dictionaries[locale]?.[key] ?? EXTRA_DICTIONARIES[locale]?.[key]);
   }
 
   availableLocales(): readonly LocaleCode[] {
     return SUPPORTED_LOCALES;
+  }
+
+  formatDate(value: string | Date): string {
+    const date = value instanceof Date ? value : new Date(value);
+    return new Intl.DateTimeFormat(this.locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date);
   }
 
   private readInitialLocale(): LocaleCode {

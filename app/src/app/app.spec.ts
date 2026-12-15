@@ -27,4 +27,16 @@ describe('Riboyo i18n foundation', () => {
       for (const key of sourceKeys) expect(dictionary[key as keyof typeof dictionary]).toBeTruthy();
     }
   });
+
+  it('formats dates using the active locale instead of a fixed browser language', () => {
+    const service = new I18nService();
+    const date = '2026-01-15T15:30:00.000Z';
+    service.setLocale('es');
+    const spanish = service.formatDate(date);
+    service.setLocale('en');
+    const english = service.formatDate(date);
+    expect(spanish).not.toBe(english);
+    expect(spanish.length).toBeGreaterThan(4);
+    expect(english.length).toBeGreaterThan(4);
+  });
 });

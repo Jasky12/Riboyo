@@ -112,6 +112,9 @@ test('recovery uses a one-use browser-bound challenge and revokes previous sessi
     const oldCookie = cookieFrom(register);
     const request = await jsonRequest(app.baseUrl, '/api/auth/recovery/request', { method: 'POST', body: JSON.stringify({ email: owner.email }) });
     assert.equal(request.status, 200);
+    const requestBody = await request.clone().json() as { accepted: boolean; code?: string };
+    assert.equal(requestBody.accepted, true);
+    assert.equal('code' in requestBody, false);
     const recoveryCookie = cookieFrom(request, 'riboyo_recovery');
     const confirm = await jsonRequest(app.baseUrl, '/api/auth/recovery/confirm', {
       method: 'POST',
@@ -119,6 +122,9 @@ test('recovery uses a one-use browser-bound challenge and revokes previous sessi
       body: JSON.stringify({ newPassword }),
     });
     assert.equal(confirm.status, 200);
+    const confirmBody = await confirm.clone().json() as { accepted: boolean; code?: string };
+    assert.equal(confirmBody.accepted, true);
+    assert.equal('code' in confirmBody, false);
 
     const revoked = await jsonRequest(app.baseUrl, '/api/auth/me', { headers: { cookie: oldCookie } });
     assert.equal((await revoked.json()).authenticated, false);

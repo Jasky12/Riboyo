@@ -86,7 +86,7 @@
           <strong>{{ statusLabel() | t }}</strong>
           @if (health(); as health) {
             <p>{{ 'technical.serverVersion' | t }}: {{ health.version }}</p>
-            <p>{{ 'technical.serverUpdated' | t }}: {{ health.timestamp | date: 'medium' }}</p>
+            <p>{{ 'technical.serverUpdated' | t }}: {{ formatDate(health.timestamp) }}</p>
           }
         </ion-card-content>
       </ion-card>
@@ -138,7 +138,7 @@
               <ion-item>
                 <ion-label>
                   <h2>{{ probe.label }}</h2>
-                  <p>{{ probe.id }} · {{ probe.createdAt | date: 'short' }}</p>
+                  <p>{{ probe.id }} · {{ formatDate(probe.createdAt) }}</p>
                 </ion-label>
               </ion-item>
             } @empty {
@@ -155,11 +155,8 @@
           <ion-card-title>{{ 'technical.createProbe' | t }}</ion-card-title>
         </ion-card-header>
         <ion-card-content>
-          <ion-item lines="full">
-            <ion-label position="stacked">{{ 'technical.probeLabel' | t }}</ion-label>
-            <input [(ngModel)]="probeLabel" [placeholder]="'technical.probePlaceholder' | t" />
-          </ion-item>
-          <ion-button expand="block" class="primary-action" [disabled]="loading()" (click)="createProbe()">
+          <p class="modal-only-note">{{ 'technical.probeLabel' | t }}</p>
+          <ion-button expand="block" class="primary-action" [disabled]="loading()" (click)="openProbeModal()">
             {{ 'technical.createProbe' | t }}
           </ion-button>
           <ion-button expand="block" fill="outline" (click)="refresh()">
@@ -180,3 +177,4 @@
       </ng-template>
   </ion-modal>
 }
+<rb-technical-probe-modal [open]="probeModalOpen()" [loading]="loading()" (closed)="closeProbeModal()" (submit)="probeLabel = $event; createProbe()" />

@@ -24,3 +24,15 @@ export const requestOriginGuard: RequestHandler = (request, _response, next) => 
     next(new AppError('CSRF_ORIGIN_DENIED', 403, 'The request origin is not allowed'));
   }
 };
+
+/** Development-only verification endpoints are never part of the public API surface. */
+export const technicalOnlyGuard: RequestHandler = (request, _response, next) => {
+  const technicalHeader = request.headers['x-riboyo-technical'];
+  const host = request.hostname;
+  const privateHost = PRIVATE_HOST.test(host) || host === '::1';
+  if (process.env['NODE_ENV'] === 'production' || technicalHeader !== '1' || !privateHost) {
+    next(new AppError('TECHNICAL_ENDPOINT_DENIED', 404, 'Technical verification endpoint not available'));
+    return;
+  }
+  next();
+};

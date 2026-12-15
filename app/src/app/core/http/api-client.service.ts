@@ -145,15 +145,15 @@ export class ApiClientService {
       .pipe(catchError(this.handleError));
   }
 
-  requestRecovery(email: string): Observable<{ accepted: true; code: string }> {
+  requestRecovery(email: string): Observable<{ accepted: true }> {
     return this.http
-      .post<{ accepted: true; code: string }>(`${this.baseUrl}/auth/recovery/request`, { email }, { withCredentials: true })
+      .post<{ accepted: true }>(`${this.baseUrl}/auth/recovery/request`, { email }, { withCredentials: true })
       .pipe(catchError(this.handleError));
   }
 
-  confirmRecovery(newPassword: string): Observable<{ accepted: true; code: string }> {
+  confirmRecovery(newPassword: string): Observable<{ accepted: true }> {
     return this.http
-      .post<{ accepted: true; code: string }>(`${this.baseUrl}/auth/recovery/confirm`, { newPassword }, { withCredentials: true })
+      .post<{ accepted: true }>(`${this.baseUrl}/auth/recovery/confirm`, { newPassword }, { withCredentials: true })
       .pipe(catchError(this.handleError));
   }
 
@@ -176,12 +176,12 @@ export class ApiClientService {
   }
 
   demoState(): Observable<DemoStateResponse> {
-    return this.http.get<DemoStateResponse>(`${this.baseUrl}/demo/state`).pipe(catchError(this.handleError));
+    return this.http.get<DemoStateResponse>(`${this.baseUrl}/demo/state`, { headers: { 'X-Riboyo-Technical': '1' } }).pipe(catchError(this.handleError));
   }
 
   createProbe(request: CreateProbeRequest): Observable<DemoProbe> {
     return this.http
-      .post<DemoProbe>(`${this.baseUrl}/demo/probes`, request)
+      .post<DemoProbe>(`${this.baseUrl}/demo/probes`, request, { headers: { 'X-Riboyo-Technical': '1' } })
       .pipe(catchError(this.handleError));
   }
 
