@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.protected-content {
+  --background: var(--rb-color-muted);
+}
+
+.protected-shell {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 48px 20px;
+}
+
+ion-card {
+  margin: 0;
+  border: 1px solid var(--rb-color-border);
+  border-radius: var(--rb-radius-card);
+  box-shadow: var(--rb-shadow-card);
+  --background: var(--rb-color-surface);
+}

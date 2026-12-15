@@ -1,0 +1,48 @@
+:host {
+  display: block;
+}
+
+.auth-modal-content {
+  --background: var(--rb-color-surface);
+}
+
+.auth-form {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.auth-form ion-item {
+  --background: transparent;
+  --padding-start: 0;
+  --inner-padding-end: 0;
+}
+
+.auth-form ion-button {
+  margin-top: 6px;
+  --border-radius: 12px;
+  font-weight: 800;
+}
+
+.secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.form-feedback,
+.helper-text {
+  display: block;
+  line-height: 1.45;
+}
+
+.form-feedback {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.helper-text {
+  color: var(--rb-color-muted-text);
+  font-size: 0.9rem;
+}

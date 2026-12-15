@@ -6,7 +6,7 @@
       <ion-select
         [value]="i18n.locale()"
         interface="popover"
-        aria-label="Language"
+        [attr.aria-label]="'technical.language' | t"
         (ionChange)="i18n.setLocale($event.detail.value)"
       >
         @for (locale of locales; track locale) {
@@ -27,7 +27,50 @@
       <ion-badge color="success">{{ 'technical.stage' | t }}</ion-badge>
     </section>
 
-    <section class="status-grid" aria-label="Technical status">
+    <section class="auth-panel" [attr.aria-label]="'technical.auth' | t">
+      <div class="auth-panel-heading">
+        <div>
+          <p class="eyebrow">{{ 'technical.auth' | t }}</p>
+          @if (auth.profile(); as profile) {
+            <h2>{{ profile.user.displayName }}</h2>
+            <p class="auth-email">{{ profile.user.email }}</p>
+          } @else {
+            <h2>{{ 'technical.notAuthenticated' | t }}</h2>
+          }
+        </div>
+        @if (auth.profile(); as profile) {
+          <ion-badge color="success">{{ 'technical.authenticated' | t }}</ion-badge>
+        } @else {
+          <ion-badge color="light">{{ 'technical.notAuthenticated' | t }}</ion-badge>
+        }
+      </div>
+
+      @if (auth.profile(); as profile) {
+        <div class="auth-summary">
+          <span><strong>{{ 'technical.activeRole' | t }}:</strong> {{ roleLabel(profile.roles[0]?.role ?? 'owner') | t }}</span>
+          <span><strong>{{ 'auth.currentBranch' | t }}:</strong> {{ activeBranchName(profile) }}</span>
+        </div>
+        <div class="auth-actions">
+          <ion-button fill="outline" (click)="openAuth('profile')">{{ 'technical.profile' | t }}</ion-button>
+          <ion-button fill="outline" (click)="openAuth('branch')">{{ 'technical.switchBranch' | t }}</ion-button>
+          <ion-button fill="outline" (click)="openAuth('roles')">{{ 'technical.roles' | t }}</ion-button>
+          <ion-button fill="outline" (click)="openAuth('change-password')">{{ 'technical.changePassword' | t }}</ion-button>
+          <ion-button fill="outline" (click)="openProtected()">{{ 'technical.openProtected' | t }}</ion-button>
+          <ion-button color="medium" fill="clear" (click)="logout()">{{ 'technical.logout' | t }}</ion-button>
+        </div>
+      } @else {
+        <div class="auth-actions">
+          <ion-button class="primary-action" (click)="openAuth('login')">{{ 'technical.login' | t }}</ion-button>
+          <ion-button fill="outline" (click)="openAuth('register')">{{ 'technical.register' | t }}</ion-button>
+          <ion-button fill="clear" (click)="openAuth('recovery-request')">{{ 'technical.recover' | t }}</ion-button>
+        </div>
+      }
+      @if (authNotice(); as message) {
+        <ion-text color="success" class="feedback">{{ message | t }}</ion-text>
+      }
+    </section>
+
+    <section class="status-grid" [attr.aria-label]="'technical.server' | t">
       <ion-card class="status-card" [class.is-offline]="status() === 'offline'">
         <ion-card-header>
           <div class="card-heading">
@@ -129,3 +172,11 @@
     <p class="network-note">{{ 'technical.networkNote' | t }}</p>
   </main>
 </ion-content>
+
+@if (modalMode(); as mode) {
+  <ion-modal [isOpen]="true" [backdropDismiss]="false" (didDismiss)="closeAuth()">
+      <ng-template>
+        <rb-auth-modal [mode]="mode" [profile]="auth.profile()" (closed)="closeAuth()" (completed)="handleAuthCompleted($event)" />
+      </ng-template>
+  </ion-modal>
+}

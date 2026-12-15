@@ -1,0 +1,23 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>{{ 'technical.protected' | t }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="protected-content">
+  <main class="protected-shell">
+    <ion-card>
+      <ion-card-header>
+        <ion-card-title>{{ 'technical.protected' | t }}</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        @if (auth.profile(); as profile) {
+          <p><strong>{{ profile.user.displayName }}</strong></p>
+          <p>{{ profile.user.email }}</p>
+          <ion-badge color="success">{{ 'technical.authenticated' | t }}</ion-badge>
+          <p>{{ 'auth.currentBranch' | t }}: {{ profile.activeBranchId || ('auth.noBranches' | t) }}</p>
+        }
+      </ion-card-content>
+    </ion-card>
+  </main>
+</ion-content>

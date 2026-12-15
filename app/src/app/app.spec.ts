@@ -1,4 +1,5 @@
 import { I18nService } from './core/i18n/i18n.service';
+import { DICTIONARIES } from './core/i18n/dictionaries';
 import { describe, expect, it } from 'vitest';
 
 describe('Riboyo i18n foundation', () => {
@@ -17,5 +18,13 @@ describe('Riboyo i18n foundation', () => {
 
     service.setLocale('es');
     expect(service.translate('technical.title')).toBe('Base técnica lista para M01');
+  });
+
+  it('keeps complete translation coverage across all six locales', () => {
+    const sourceKeys = Object.keys(DICTIONARIES.es).sort();
+    for (const dictionary of Object.values(DICTIONARIES)) {
+      expect(Object.keys(dictionary).sort()).toEqual(sourceKeys);
+      for (const key of sourceKeys) expect(dictionary[key as keyof typeof dictionary]).toBeTruthy();
+    }
   });
 });

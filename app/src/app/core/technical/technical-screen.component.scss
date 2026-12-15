@@ -37,6 +37,59 @@
   margin-bottom: 24px;
 }
 
+.auth-panel {
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 1px solid var(--rb-color-border);
+  border-radius: var(--rb-radius-card);
+  background: var(--rb-color-surface);
+  box-shadow: var(--rb-shadow-card);
+}
+
+.auth-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.auth-panel h2 {
+  margin: 0;
+  color: var(--rb-color-ink);
+  font-size: 1.3rem;
+}
+
+.auth-email {
+  margin: 4px 0 0;
+  color: var(--rb-color-muted-text);
+}
+
+.auth-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 16px;
+  color: var(--rb-color-muted-text);
+  font-size: 0.9rem;
+}
+
+.auth-summary strong {
+  color: var(--rb-color-ink);
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.auth-actions ion-button {
+  margin: 0;
+  --border-radius: 10px;
+  font-weight: 700;
+}
+
 .eyebrow {
   margin: 0 0 10px;
   color: var(--rb-color-green);
