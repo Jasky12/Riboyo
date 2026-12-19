@@ -20,3 +20,9 @@ export const permissionGuard: CanActivateFn = (route) => {
       : router.parseUrl('/');
   }));
 };
+
+export const superAdminGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  return auth.load().pipe(map((profile) => profile?.roles.some((role) => role.role === 'super_admin') ? true : router.parseUrl('/')));
+};

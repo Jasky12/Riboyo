@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { seedData } from '../fixtures/seed.js';
 import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
-import type { Branch, Company, CreateProbeInput, DemoState, Probe, SeedData } from '../domain/models.ts';
+import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Probe, SeedData } from '../domain/models.ts';
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -19,6 +19,23 @@ export class MemoryStore {
     const company = this.data.companies.find((item) => item.id === companyId);
     return company ? clone(company) : undefined;
   }
+
+  listCompanies(): Company[] { return clone(this.data.companies); }
+
+  updateCompanyStatus(companyId: string, status: Company['status']): Company {
+    const company = this.data.companies.find((item) => item.id === companyId);
+    if (!company) throw new Error('Company not found');
+    company.status = status;
+    return clone(company);
+  }
+
+  createAuditEvent(input: Omit<AdminAuditEvent, 'id' | 'createdAt'>): AdminAuditEvent {
+    const event: AdminAuditEvent = { id: this.newId('audit'), createdAt: new Date().toISOString(), ...input };
+    this.data.auditEvents.push(event);
+    return clone(event);
+  }
+
+  listAuditEvents(): AdminAuditEvent[] { return clone(this.data.auditEvents); }
 
   getBranch(branchId: string): Branch | undefined {
     const branch = this.data.branches.find((item) => item.id === branchId);
@@ -68,7 +85,7 @@ export class MemoryStore {
   }
 
   createCompany(input: Pick<Company, 'name' | 'slug'>): Company {
-    const company: Company = { id: this.newId('company'), ...input };
+    const company: Company = { id: this.newId('company'), createdAt: new Date().toISOString(), status: 'active', ...input };
     this.data.companies.push(company);
     return clone(company);
   }
@@ -153,6 +170,16 @@ export class MemoryStore {
 
   deleteSessionsForUser(userId: string): void {
     this.data.sessions = this.data.sessions.filter((item) => item.userId !== userId);
+  }
+
+  deleteSessionsForCompany(companyId: string): void {
+    const companyUserIds = new Set(this.data.users.filter((user) => user.companyId === companyId).map((user) => user.id));
+    this.data.sessions = this.data.sessions.filter((session) => !companyUserIds.has(session.userId));
+  }
+
+  listSessionsForCompany(companyId: string): AuthSession[] {
+    const companyUserIds = new Set(this.data.users.filter((user) => user.companyId === companyId).map((user) => user.id));
+    return clone(this.data.sessions.filter((session) => companyUserIds.has(session.userId)));
   }
 
   createRecoveryChallenge(input: Omit<RecoveryChallenge, 'id'>): RecoveryChallenge {

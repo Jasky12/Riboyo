@@ -4,6 +4,16 @@ export interface Company {
   id: string;
   name: string;
   slug: string;
+  status: 'active' | 'suspended';
+  createdAt: string;
+}
+
+export interface AdminAuditEvent {
+  id: string;
+  actorUserId: string;
+  action: 'company.suspended' | 'company.activated';
+  companyId: string;
+  createdAt: string;
 }
 
 export interface Branch {
@@ -30,6 +40,7 @@ export interface SeedData {
   roleAssignments: RoleAssignment[];
   sessions: AuthSession[];
   recoveryChallenges: RecoveryChallenge[];
+  auditEvents: AdminAuditEvent[];
 }
 
 export interface DemoState {

@@ -37,6 +37,10 @@ export interface DemoStateResponse {
   probes: DemoProbe[];
 }
 
+export interface AdminCompanyOwnerSummary { displayName: string; createdAt: string; }
+export interface AdminCompanySummary extends DemoCompany { status: 'active' | 'suspended'; createdAt: string; ownerCount: number; owners: AdminCompanyOwnerSummary[]; branchCount: number; userCount: number; }
+export interface AdminOverview { companies: number; activeCompanies: number; suspendedCompanies: number; users: number; branches: number; recentAudit: Array<{ id: string; actorUserId: string; action: string; companyId: string; createdAt: string }>; }
+
 export interface CreateProbeRequest {
   label: string;
   branchId: string;
@@ -184,6 +188,10 @@ export class ApiClientService {
       .post<DemoProbe>(`${this.baseUrl}/demo/probes`, request, { headers: { 'X-Riboyo-Technical': '1' } })
       .pipe(catchError(this.handleError));
   }
+
+  adminOverview(): Observable<AdminOverview> { return this.http.get<AdminOverview>(`${this.baseUrl}/admin/overview`, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  adminCompanies(query = ''): Observable<{ companies: AdminCompanySummary[] }> { return this.http.get<{ companies: AdminCompanySummary[] }>(`${this.baseUrl}/admin/companies`, { params: query ? { q: query } : {}, withCredentials: true }).pipe(catchError(this.handleError)); }
+  setCompanyStatus(companyId: string, status: 'active' | 'suspended'): Observable<{ company: AdminCompanySummary }> { return this.http.patch<{ company: AdminCompanySummary }>(`${this.baseUrl}/admin/companies/${companyId}/status`, { status }, { withCredentials: true }).pipe(catchError(this.handleError)); }
 
   private handleError(error: HttpErrorResponse): Observable<never> {
     const payload = error.error?.error;

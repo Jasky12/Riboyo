@@ -8,18 +8,33 @@ import { createAuthRouter } from './auth-routes.ts';
 import { requestOriginGuard } from './auth-middleware.ts';
 import { InMemoryDemoRepository } from '../repositories/in-memory-demo.repository.ts';
 import { MemoryStore } from '../store/memory-store.ts';
+import { allowsSimulation } from '../security/environment.ts';
+import { hashPassword, validatePassword } from '../security/password.ts';
 
 export function createApp(): Express {
   const store = new MemoryStore();
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
   const authService = new AuthService(store);
+  if (allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
+    const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
+    const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
+    if (!email || !/^[^@\s]+@example\.test$/.test(email) || !password || store.getUserByEmail(email)) {
+      throw new Error('Test admin requires an unused @example.test address and a password');
+    }
+    validatePassword(password);
+    const user = store.createUser({
+      email, displayName: 'Super Admin M02', companyId: null, status: 'active',
+      preferredLocale: 'es', emailVerifiedAt: new Date().toISOString(), passwordHash: hashPassword(password),
+    });
+    store.createRoleAssignment({ userId: user.id, companyId: null, branchId: null, role: 'super_admin' });
+  }
   const app = express();
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
   app.use(requestOriginGuard);
-  app.use('/api', createApiRouter(service));
+  app.use('/api', createApiRouter(service, authService));
   app.use('/api', createAuthRouter(authService));
   app.use(notFound);
   app.use(errorHandler);

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AppError } from '../domain/errors.ts';
+import { allowsSimulation } from '../security/environment.ts';
 import {
   SUPPORTED_LOCALES,
   type AuthProfile,
@@ -40,6 +41,13 @@ export interface AuthContext {
   roles: RoleAssignment[];
   roleCodes: RoleCode[];
   permissions: PermissionCode[];
+}
+
+export interface AdminCompanySummary extends Company {
+  ownerCount: number;
+  owners: Array<{ displayName: string; createdAt: string }>;
+  branchCount: number;
+  userCount: number;
 }
 
 export class AuthService {
@@ -94,7 +102,8 @@ export class AuthService {
     const key = `${ip}|${email}`;
     this.assertLoginRate(key);
     const user = this.store.getUserByEmail(email);
-    if (!user || user.status !== 'active' || !user.emailVerifiedAt || !verifyPassword(password, user.passwordHash)) {
+    const company = user?.companyId ? this.store.getCompany(user.companyId) : undefined;
+    if (!user || user.status !== 'active' || (company && company.status !== 'active') || !user.emailVerifiedAt || !verifyPassword(password, user.passwordHash)) {
       this.recordLoginFailure(key);
       throw new AppError('AUTH_INVALID_CREDENTIALS', 401, GENERIC_LOGIN_MESSAGE);
     }
@@ -152,6 +161,7 @@ export class AuthService {
   }
 
   requestRecovery(input: unknown): RecoveryRequestResult {
+    if (!allowsSimulation()) throw new AppError('RECOVERY_DISABLED', 404, 'Recovery unavailable');
     assertRecord(input);
     const email = normalizeEmail(requiredText(input['email'], 'email', 254));
     const user = this.store.getUserByEmail(email);
@@ -172,6 +182,7 @@ export class AuthService {
   }
 
   confirmRecovery(recoveryCookie: string | undefined, input: unknown): void {
+    if (!allowsSimulation()) throw new AppError('RECOVERY_DISABLED', 404, 'Recovery unavailable');
     if (!recoveryCookie) throw new AppError('RECOVERY_INVALID', 400, 'The recovery request is not valid');
     assertRecord(input);
     const newPassword = requiredText(input['newPassword'], 'newPassword', 128);
@@ -266,6 +277,57 @@ export class AuthService {
     this.store.deleteRoleAssignment(assignmentId);
   }
 
+  listAdminCompanies(sessionToken: string | undefined, query?: string): AdminCompanySummary[] {
+    const context = this.requireContext(sessionToken);
+    this.requireSuperAdmin(context);
+    const needle = query?.trim().toLocaleLowerCase() ?? '';
+    return this.store.listCompanies()
+      .filter((company) => !needle || `${company.id} ${company.name} ${company.slug}`.toLocaleLowerCase().includes(needle))
+      .map((company) => {
+        const companyUsers = this.store.listUsers().filter((user) => user.companyId === company.id);
+        const owners = companyUsers
+          .filter((user) => this.store.getRoleAssignmentsForUser(user.id).some((role) => role.role === 'owner'))
+          .map((user) => ({ displayName: user.displayName, createdAt: user.createdAt }));
+        return {
+          ...company,
+          ownerCount: owners.length,
+          owners,
+          branchCount: this.store.getBranchesForCompany(company.id).length,
+          userCount: companyUsers.length,
+        };
+      });
+  }
+
+  adminOverview(sessionToken: string | undefined): { companies: number; activeCompanies: number; suspendedCompanies: number; users: number; branches: number; recentAudit: ReturnType<MemoryStore['listAuditEvents']> } {
+    const context = this.requireContext(sessionToken);
+    this.requireSuperAdmin(context);
+    const companies = this.store.listCompanies();
+    return {
+      companies: companies.length,
+      activeCompanies: companies.filter((company) => company.status === 'active').length,
+      suspendedCompanies: companies.filter((company) => company.status === 'suspended').length,
+      users: this.store.listUsers().length,
+      branches: companies.reduce((total, company) => total + this.store.getBranchesForCompany(company.id).length, 0),
+      recentAudit: this.store.listAuditEvents().slice(-10).reverse(),
+    };
+  }
+
+  setCompanyStatus(sessionToken: string | undefined, companyId: string, status: Company['status']): AdminCompanySummary {
+    const context = this.requireContext(sessionToken);
+    this.requireSuperAdmin(context);
+    if (status !== 'active' && status !== 'suspended') throw new AppError('INVALID_FIELD', 400, 'Unsupported company status', { field: 'status' });
+    const company = this.store.getCompany(companyId);
+    if (!company) throw new AppError('RESOURCE_NOT_FOUND', 404, 'The requested company was not found');
+    const updated = this.store.updateCompanyStatus(companyId, status);
+    if (status === 'suspended') this.store.deleteSessionsForCompany(companyId);
+    this.store.createAuditEvent({ actorUserId: context.user.id, action: status === 'active' ? 'company.activated' : 'company.suspended', companyId });
+    return this.listAdminCompanies(sessionToken).find((item) => item.id === updated.id) as AdminCompanySummary;
+  }
+
+  private requireSuperAdmin(context: AuthContext): void {
+    if (!context.roleCodes.includes('super_admin')) throw new AppError('AUTH_FORBIDDEN', 403, 'Super Admin access is required');
+  }
+
   requireContext(sessionToken: string | undefined): AuthContext {
     if (!sessionToken) throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     const session = this.store.getSessionByTokenHash(hashToken(sessionToken));
@@ -274,7 +336,8 @@ export class AuthService {
       throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     }
     const user = this.store.getUserById(session.userId);
-    if (!user || user.status !== 'active' || user.sessionVersion !== session.sessionVersion || !user.emailVerifiedAt) {
+    const company = user?.companyId ? this.store.getCompany(user.companyId) : undefined;
+    if (!user || user.status !== 'active' || (company && company.status !== 'active') || user.sessionVersion !== session.sessionVersion || !user.emailVerifiedAt) {
       this.store.deleteSession(session.id);
       throw new AppError('AUTH_SESSION_REVOKED', 401, 'The session is no longer valid');
     }
