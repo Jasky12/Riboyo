@@ -1,0 +1,740 @@
+<div #panel (click)="profileOpen=false; languages=false" [attr.lang]="i18n.locale()" class="h-screen overflow-auto bg-cream text-forest antialiased" (keydown.escape)="mobile=false; languages=false; profileOpen=false">
+
+  <!-- Backdrop para el drawer en móvil -->
+  <div
+    id="mobile-backdrop"
+    [class.hidden]="!mobile" (click)="mobile=false"
+    class="fixed inset-0 z-40 bg-forest/35 backdrop-blur-[1px] lg:hidden transition-opacity"
+  ></div>
+
+  <div class="flex min-h-screen w-full">
+
+    <!-- 1. SIDEBAR LATERAL (Drawer en móvil / Colapsable en escritorio) -->
+    <aside
+      id="sidebar" [class.collapsed]="collapsed" [class.-translate-x-full]="!mobile"
+      class="sidebar-transition fixed lg:sticky top-0 left-0 z-50 h-screen w-[256px] shrink-0 bg-ivory border-r border-stoneLine/85 flex flex-col justify-between lg:translate-x-0"
+    >
+      <!-- Parte superior: Logo + Tarjeta de Rol + Navegación -->
+      <div class="flex flex-col min-h-0 flex-1">
+        <!-- Logo Riboyo + Botón colapsar (desktop) / cerrar (móvil) -->
+        <div class="h-16 px-4 flex items-center justify-between border-b border-stoneLine/70 shrink-0">
+          <a href="/admin" class="sidebar-brand flex items-center gap-2.5 min-w-0">
+            <span class="h-9 w-9 rounded-xl bg-forest text-cream flex items-center justify-center shrink-0 shadow-sm">
+              <svg class="w-5 h-5" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21V18.5C6.5 17.8 5 15.6 5 13C5 9.9 7.5 7.5 10.6 7.5C11.3 7.5 12 7.6 12.6 7.9C13.4 6.2 15.1 5 17 5C19.6 5 21.7 7 21.9 9.5C24.8 9.8 27 12.2 27 15.1C27 17.6 25.3 19.8 23 20.4V23C23 24.1 22.1 25 21 25H11C9.9 25 9 24.1 9 23V21Z" />
+                <path d="M9 21H23" />
+                <circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none" />
+              </svg>
+            </span>
+            <span class="sidebar-label text-lg font-extrabold tracking-tight text-forest truncate">
+              Riboyo
+            </span>
+          </a>
+
+          <!-- Botón colapsar en escritorio -->
+          <button
+            type="button"
+            (click)="collapsed=!collapsed"
+            [title]="t.menu"
+            class="hidden lg:flex h-8 w-8 rounded-lg items-center justify-center text-forest/75 hover:text-forest hover:bg-creamDark/70 transition-colors cursor-pointer"
+          >
+            <svg id="collapse-icon" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18.75 19.5l-7.5-7.5 7.5-7.5m-6 15L5.25 12l7.5-7.5" />
+            </svg>
+          </button>
+
+          <!-- Botón cerrar en móvil -->
+          <button
+            type="button"
+            (click)="mobile=false"
+            [attr.aria-label]="t.close"
+            class="lg:hidden flex h-8 w-8 rounded-lg items-center justify-center text-forest/70 hover:text-forest hover:bg-creamDark/70 cursor-pointer"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Badge Super Admin -->
+        <div class="px-3.5 pt-4 pb-2 shrink-0">
+          <div class="sidebar-item flex items-center gap-2.5 rounded-2xl bg-sageTint border border-sage/15 px-3 py-2.5">
+            <span class="h-8 w-8 rounded-xl bg-white text-terracotta flex items-center justify-center shadow-2xs shrink-0">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M5 16L3 6l5.5 4L12 4l3.5 6L21 6l-2 10H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z" />
+              </svg>
+            </span>
+            <div class="sidebar-badge-text min-w-0">
+              <p class="text-xs font-extrabold text-forest leading-tight truncate">Super Admin</p>
+              <p id="lbl-role-sub" class="text-[11px] font-medium text-forest/75 leading-tight truncate">{{t.role}}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Menú de navegación con scroll interno -->
+        <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1" [attr.aria-label]="t.menu">
+          <button type="button" [title]="t.home" (click)="mobile=false; panel.scrollTop=0" class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold bg-forest text-cream shadow-sm transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0 text-terracotta" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.home}}</span>
+          </button>
+
+          <button type="button" [title]="t.companies" (click)="mobile=false; list.scrollIntoView()" class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1.5-5h15L21 9M3 9h18M3 9v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.companies}}</span>
+          </button>
+
+          <button type="button" [title]="t.branches" disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.branches}}</span>
+          </button>
+
+          <button type="button" [title]="t.subscriptions" disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <rect x="3" y="6" width="18" height="12" rx="2" />
+              <path d="M3 10h18" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.subscriptions}}</span>
+          </button>
+
+          <button type="button" [title]="t.plans" disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 17l9 5 9-5" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.plans}}</span>
+          </button>
+
+          <button type="button"  disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19M9 9.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm13 9.5v-1a3.5 3.5 0 0 0-2.6-3.4M16 3.2a3.5 3.5 0 0 1 0 6.8" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.users}}</span>
+          </button>
+
+          <div class="my-2 border-t border-stoneLine/70"></div>
+
+          <button type="button"  disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.settings}}</span>
+          </button>
+
+          <button type="button"  (click)="$event.stopPropagation(); mobile=false; profileOpen=false; languages=true" class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18 14.5 14.5 0 0 1 0-18Z" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.languages}}</span>
+          </button>
+
+          <button type="button"  (click)="mobile=false; audit.scrollIntoView()" class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.audit}}</span>
+          </button>
+
+          <button type="button" [title]="t.support" disabled class="sidebar-item w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-forest/75 hover:text-forest hover:bg-creamDark/60 transition-all cursor-pointer">
+            <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M18 10a6 6 0 0 0-12 0v3m-2 0a2 2 0 0 1 2-2h1v6H6a2 2 0 0 1-2-2v-2Zm16 0a2 2 0 0 0-2-2h-1v6h1a2 2 0 0 0 2-2v-2Zm-2 4a4 4 0 0 1-4 4h-2" />
+            </svg>
+            <span class="sidebar-label truncate">{{t.support}}</span>
+          </button>
+        </nav>
+      </div>
+
+    </aside>
+
+    <!-- 2. ÁREA DE CONTENIDO PRINCIPAL -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- TOPBAR STICKY -->
+      <header class="sticky top-0 z-30 h-16 bg-cream/95 backdrop-blur-md border-b border-stoneLine/80 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <a class="phone mobile-brand" href="/admin" aria-label="Riboyo">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21V18.5C6.5 17.8 5 15.6 5 13C5 9.9 7.5 7.5 10.6 7.5C11.3 7.5 12 7.6 12.6 7.9C13.4 6.2 15.1 5 17 5C19.6 5 21.7 7 21.9 9.5C24.8 9.8 27 12.2 27 15.1C27 17.6 25.3 19.8 23 20.4V23C23 24.1 22.1 25 21 25H11C9.9 25 9 24.1 9 23V21Z" />
+              <path d="M9 21H23" />
+              <circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none" />
+            </svg>
+            <span>Riboyo</span>
+          </a>
+          <!-- Botón hamburguesa móvil -->
+          <button
+            type="button"
+            (click)="mobile=true"
+            [attr.aria-label]="t.menu"
+            class="lg:hidden h-9 w-9 rounded-xl bg-ivory border border-stoneLine/80 text-forest flex items-center justify-center shrink-0 hover:bg-creamDark/60 cursor-pointer"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-base sm:text-xl font-extrabold tracking-tight text-forest truncate leading-tight">
+              {{t.title}}
+            </h1>
+            <p id="page-subtitle" class="hidden sm:block text-xs font-medium text-forest/75 truncate">
+              {{t.subtitle}}
+            </p>
+          </div>
+        </div>
+
+        <label class="desktop-search hidden lg:flex items-center gap-2 min-w-0 w-[min(34vw,410px)] h-10 px-3 rounded-full border border-stoneLine bg-ivory text-forest/70">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input type="search" class="w-full min-w-0 bg-transparent outline-none text-xs" [placeholder]="t.globalSearch" [attr.aria-label]="t.globalSearch" [ngModel]="query()" (ngModelChange)="setSearch($event)">
+        </label>
+
+        <!-- Acciones derechas: Notificaciones + Idioma + Perfil -->
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Campana con contador terracota -->
+          <button
+            type="button"
+            disabled
+            [attr.aria-label]="t.notifications"
+            class="relative h-9 w-9 rounded-xl bg-ivory border border-stoneLine/80 text-forest/80 hover:text-forest hover:bg-creamDark/50 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9" />
+            </svg>
+
+          </button>
+
+          <!-- Dropdown Idioma (z-50 para flotar limpio sobre KPIs) -->
+          <div class="relative">
+            <button
+              type="button"
+              id="lang-btn" [attr.aria-expanded]="languages"
+              (click)="$event.stopPropagation(); profileOpen=false; languages=!languages"
+              class="h-9 px-2.5 sm:px-3 rounded-xl bg-ivory border border-stoneLine/80 hover:bg-creamDark/50 flex items-center gap-2 text-xs sm:text-sm font-semibold text-forest transition-colors cursor-pointer"
+            >
+              <svg class="w-[18px] h-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18 14.5 14.5 0 0 1 0-18Z" />
+            </svg>
+              <span id="lang-name" >{{ names[i18n.locale()] }}</span>
+              <svg class="w-3.5 h-3.5 text-forest/75" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <div
+              id="lang-menu" [class.hidden]="!languages"
+              class="absolute right-0 mt-2 w-44 rounded-2xl bg-ivory border border-stoneLine shadow-xl py-1.5 z-50"
+            >
+              @for (code of i18n.availableLocales(); track code) {
+                <button class="w-full px-3.5 py-2 text-left text-xs font-semibold hover:bg-cream" (click)="i18n.setLocale(code); languages=false">{{names[code]}} {{code===i18n.locale()?'✓':''}}</button>
+              }
+            </div>
+          </div>
+
+<div class="relative">
+          <button
+            type="button"
+(click)="$event.stopPropagation(); languages=false; profileOpen=!profileOpen" [attr.aria-expanded]="profileOpen" [attr.aria-label]="t.profile"
+            class="h-9 pl-1 pr-2 sm:pr-3 rounded-xl bg-ivory border border-stoneLine/80 hover:bg-creamDark/50 flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <span class="h-7 w-7 rounded-lg bg-forest text-cream text-xs font-extrabold flex items-center justify-center">
+              SA
+            </span>
+            <span class="hidden md:inline text-xs font-bold text-forest">Super Admin</span>
+          </button>@if(profileOpen){
+  <div class="profile-menu">
+    <strong>{{auth.profile()?.user?.displayName}}</strong>
+    <button (click)="modal='profile'">{{t.profile}}</button>
+    <button (click)="modal='change-password'">{{t.password}}</button>
+    <button (click)="session.showModal()">{{t.logout}}</button>
+  </div>
+}</div>
+        </div>
+      </header>
+
+      <!-- CUERPO DEL DASHBOARD -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+
+@if(error()){<p role="alert">{{t.error}} <button (click)="refresh()">{{t.refresh}}</button></p>}
+        <section class="metrics grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" [attr.aria-label]="t.title">
+          <!-- KPI 1 -->
+          <div class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 shadow-2xs hover:border-sage/35 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div class="h-10 w-10 rounded-xl bg-sageTint text-sage flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1.5-5h15L21 9M3 9h18M3 9v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9" />
+                </svg>
+              </div>
+              <span class="demo-trend">{{t.demo}}</span>
+            </div>
+            <p class="mt-3 text-2xl sm:text-[28px] font-extrabold tracking-tight text-forest leading-none">{{overview()?.companies ?? "—"}}</p>
+            <p class="mt-1.5 text-xs font-semibold text-forest/70">{{t.registered}}</p>
+          </div>
+
+          <!-- KPI 2 -->
+          <div class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 shadow-2xs hover:border-sage/35 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div class="h-10 w-10 rounded-xl bg-sageTint text-sage flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-4.5 7-11a7 7 0 1 0-14 0c0 6.5 7 11 7 11Z" />
+                  <circle cx="12" cy="10" r="2.5" />
+                </svg>
+              </div>
+              <span class="demo-trend">{{t.demo}}</span>
+            </div>
+            <p class="mt-3 text-2xl sm:text-[28px] font-extrabold tracking-tight text-forest leading-none">{{overview()?.branches ?? "—"}}</p>
+            <p class="mt-1.5 text-xs font-semibold text-forest/70">{{t.locations}}</p>
+
+          </div>
+
+          <!-- KPI 3 -->
+          <div class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 shadow-2xs hover:border-sage/35 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div class="h-10 w-10 rounded-xl bg-terracottaTint text-terracotta flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <rect x="3" y="6" width="18" height="12" rx="2" />
+                  <path d="M3 10h18" />
+                </svg>
+              </div>
+              <span class="mobile-demo">{{t.demo}}</span>
+              <span class="demo-trend">{{t.demo}}</span>
+            </div>
+            <p class="mt-3 text-2xl sm:text-[28px] font-extrabold tracking-tight text-forest leading-none">124</p>
+            <p class="mt-1.5 text-xs font-semibold text-forest/70">{{t.subs}}</p>
+
+          </div>
+
+          <!-- KPI 4 -->
+          <div class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 shadow-2xs hover:border-sage/35 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div class="h-10 w-10 rounded-xl bg-creamDark text-forest flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19M9 9.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm13 9.5v-1a3.5 3.5 0 0 0-2.6-3.4" />
+                </svg>
+              </div>
+              <span class="demo-trend">{{t.demo}}</span>
+            </div>
+            <p class="mt-3 text-2xl sm:text-[28px] font-extrabold tracking-tight text-forest leading-none">{{overview()?.users ?? "—"}}</p>
+            <p class="mt-1.5 text-xs font-semibold text-forest/70">{{t.totalUsers}}</p>
+
+          </div>
+        </section>
+<div class="totals status-cards">
+  @for (item of ['active','suspended']; track item) {
+    <button class="status-card" (click)="setStatus(item); query.set(''); list.scrollIntoView()" [class.warn]="item==='suspended'">
+      <span class="status-icon" [class.warn]="item==='suspended'">
+        @if(item==='active'){<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>}
+        @else {<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 9v6m6-6v6"/></svg>}
+      </span>
+      <span class="status-main"><strong>{{(item==='active'?overview()?.activeCompanies:overview()?.suspendedCompanies) ?? '—'}}</strong><span>{{item==='active'?t.active:t.suspended}}</span></span>
+      <span class="status-share"><b>{{statusShare(item)}}%</b><small>{{t.ofTotal}}</small></span>
+    </button>
+  }
+</div>
+        <!-- 2.2 GRID PRINCIPAL: Izquierda (Gráfica + Tabla) | Derecha (Alertas + Planes + Estado) -->
+        <div class="desktop-overview grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+          <!-- Columna Central (8/12 en xl) -->
+          <div class="desktop-main lg:col-span-8 space-y-4 sm:space-y-5 min-w-0">
+
+            <!-- Gráfica de Crecimiento de Suscripciones -->
+<section class="phone mini-chart">
+  <div class="mini-heading">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18l7-7 5 5 8-10M16 6h6v6"/></svg>{{compact[0]}}</h2>
+    <select [(ngModel)]="period" (ngModelChange)="highlight=null" [attr.aria-label]="t.growth">
+      <option value="30d">{{compact[1]}}</option><option value="6m">{{t.half}}</option><option value="12m">{{t.year}}</option>
+    </select>
+  </div>
+  <div class="mini-plot">
+    @for(tick of [0,40,80,120,160];track tick){
+      <div class="gridline" [style.bottom.%]="tick/1.6"><span>{{tick}}</span></div>
+    }
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="miniArea" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#17603e" stop-opacity=".28"/><stop offset="1" stop-color="#17603e" stop-opacity=".02"/>
+      </linearGradient></defs>
+      <polygon [attr.points]="'0,100 '+mobileLine+' 100,100'" fill="url(#miniArea)"/>
+      <polyline [attr.points]="mobileLine" stroke="#075337" fill="none" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    </svg>
+    @for(p of mobilePoints;track $index;let i=$index){
+      <button [attr.aria-label]="p.label+' '+p.value" [style.left.%]="p.x" [style.top.%]="p.y" (click)="highlight=i">
+        @if(highlight===i || (highlight===null && $last)){<b>{{p.value}}</b>}
+      </button>
+      @if(period!=='12m'||i%2===0){<small [style.left.%]="p.x">{{p.label}}</small>}
+    }
+  </div>
+  <div class="legend">{{t.subs}} · Demo</div>
+</section>
+            <section class="growth desktop-chart rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="flex flex-wrap items-center gap-2 text-base font-extrabold text-forest">{{t.growth}}
+                    <span class="rounded-full bg-sageTint text-sage px-2 py-1 text-xs" [title]="t.variation">{{growth}}</span>
+                  </h2>
+<p class="text-xs text-sage">{{t.demo}}</p>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <select
+                    id="chart-range"
+                    [attr.aria-label]="t.growth"
+                    (ngModelChange)="selectedMonth=null"
+                    [(ngModel)]="range"
+                    class="rounded-xl bg-cream border border-stoneLine px-3 py-1.5 text-xs font-bold text-forest focus:outline-none focus:ring-2 focus:ring-forest/10 cursor-pointer"
+                  >
+                    <option value="12m">{{t.year}}</option>
+                    <option value="6m">{{t.half}}</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Contenedor responsive del gráfico SVG -->
+              <div class="relative w-full">
+                <div class="plot relative" (mouseleave)="selectedMonth=null">
+                  <svg id="growth-svg" class="w-full h-full" viewBox="0 0 680 210" preserveAspectRatio="none">
+<defs><linearGradient id="riboyoArea" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="#287857" stop-opacity=".42"/>
+<stop offset="65%" stop-color="#408966" stop-opacity=".15"/>
+<stop offset="100%" stop-color="#244A3B" stop-opacity=".01"/>
+</linearGradient></defs>
+@for (tick of [80,90,100,110,120,130]; track tick) {
+<line x1="36" x2="660" [attr.y1]="420-tick*3" [attr.y2]="420-tick*3" stroke="#DDD5C7" stroke-dasharray="3 3"/>
+}
+<path [attr.d]="line+' L660 180 L36 180 Z'" fill="url(#riboyoArea)"/>
+<path [attr.d]="line" fill="none" stroke="#244A3B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+@for (p of points; track p.label) {
+}
+</svg>
+                  @for (tick of [80,90,100,110,120,130]; track tick) {
+                    <span class="axis-label" [style.top.%]="(420-tick*3)/2.1">{{tick}}</span>
+                  }
+                  @for (p of points; track p.label; let i=$index) {
+                    <span class="month" [style.left.%]="p.x/6.8">{{p.label}}</span>
+                    <button class="dot" [class.last]="$last" [class.chosen]="selectedMonth===i"
+                      [style.left.%]="p.x/6.8" [style.top.%]="p.y/2.1"
+                      [attr.aria-label]="p.label+' · '+p.val+' '+t.active"
+                      (mouseenter)="selectedMonth=i" (focus)="selectedMonth=i" (click)="selectedMonth=i"
+                      (blur)="selectedMonth=null" (keydown.escape)="selectedMonth=null"></button>
+                    @if ((selectedMonth ?? points.length-1)===i) {
+                      <span class="bubble" [style.left]="'clamp(59px, '+p.x/6.8+'%, 100% - 59px)'"
+                        [style.top.%]="p.y/2.1">{{selectedMonth===null?'':p.label+' · '}}{{p.val}} {{t.active}}</span>
+                    }
+                  }
+                </div>
+              </div>
+            </section>
+
+            <div #list class="scroll-mt-20 company-directory">
+            <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
+<div class="phone mini-heading">
+  <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6H3zm1 0v10h16V10M9 20v-6h6v6"/></svg>{{expanded?t.companies:compact[2]}}</h2>
+  <button (click)="expanded=!expanded;clearCompanyFilters()">{{expanded?t.close:compact[3]}} ›</button>
+</div>
+<label class="phone mini-search"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg>
+<input type="search" [placeholder]="compact[4]" [attr.aria-label]="t.search" [ngModel]="query()" (ngModelChange)="setSearch($event)">
+</label>
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="text-base font-extrabold text-forest">{{t.companies}}</h2>
+
+                </div>
+
+              </div>
+
+<div class="filters" [class.show-filters]="expanded || status">
+<input type="search" [placeholder]="t.search" [attr.aria-label]="t.search" [ngModel]="query()" (ngModelChange)="setSearch($event)">
+<select [ngModel]="status" (ngModelChange)="setStatus($event)" [attr.aria-label]="t.status">
+<option value="">{{t.all}}</option><option value="active">{{t.active}}</option><option value="suspended">{{t.suspended}}</option>
+</select>
+<button (click)="clearCompanyFilters()">{{t.clear}}</button>
+</div>
+<div class="phone mini-list">
+@for(c of pageCompanies;track c.id){
+  <article>
+    <div class="identity">
+      <span class="company-icon"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20M3 16a9 9 0 0 1 18 0M12 7V5M11 5h2M14 18q4 4 7 2"/></svg></span>
+      <div><h3>{{c.name}}</h3><p>{{c.slug}}</p></div>
+      <span class="state" [class.warn]="c.status==='suspended'">{{c.status==='active'?t.on:t.off}}</span>
+    </div>
+    <div class="metadata">
+      <span class="company-meta-item"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-7 7-13a7 7 0 0 0-14 0c0 6 7 13 7 13ZM15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/></svg>{{c.branchCount}} {{t.branches}}</span>
+      <span class="company-meta-separator"></span><span class="company-meta-item"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 9-5 9 5-9 5-9-5Zm0 8 9 5 9-5M3 12l9 5 9-5"/></svg>{{t.plan}} —</span>
+      <span class="company-meta-separator"></span><span class="company-meta-item"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>{{i18n.formatDate(c.createdAt)}}</span>
+    </div>
+    <div class="mini-actions">
+      <button (click)="requestToggle(c);details.showModal()"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12Q12 -3 23 12Q12 27 1 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>{{compact[5]}}</button>
+      <button [disabled]="saving() || loading()" (click)="requestToggle(c);confirm.showModal()">{{c.status==='active'?'Ⅱ '+t.pause:'▷ '+t.resume}}</button>
+      <button [attr.aria-label]="t.actions+' · '+c.name" (click)="requestToggle(c); actions.showModal()">•••</button>
+    </div>
+  </article>
+} @empty {<p>{{loading()?'…':t.empty}}</p>}
+</div>
+<div class="desktop-company-table overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+                <table class="w-full firms text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-stoneLine/80 text-[11px] font-bold uppercase tracking-wider text-forest/75">
+                      <th class="pb-2.5 pr-3">{{t.company}}</th>
+                      <th class="pb-2.5 px-3 text-center">{{t.branches}}</th>
+                      <th class="pb-2.5 px-3">{{t.plan}}</th>
+                      <th class="pb-2.5 px-3">{{t.status}}</th>
+                      <th class="pb-2.5 pl-3 text-right">{{t.date}}</th><th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="companies-tbody" class="divide-y divide-stoneLine/60 text-sm">
+                    @for(c of pageCompanies; track c.id) {
+<tr [class.suspended]="c.status==='suspended'" class="hover:bg-cream/60 transition-colors">
+            <td class="py-3 pr-3">
+              <div class="flex items-center gap-3">
+                <span class="h-9 w-9 rounded-xl bg-sageTint text-sage text-xs font-extrabold flex items-center justify-center shrink-0">
+                  {{c.name.slice(0,2).toUpperCase()}}
+                </span>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-forest truncate">{{c.name}}</p>
+                  <p class="text-[11px] font-medium text-forest/75 truncate">{{c.slug}} · {{c.ownerCount}} {{t.owners}}</p>
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-3 text-center text-sm font-bold text-forest">{{c.branchCount}}</td>
+            <td class="py-3 px-3">
+              <span class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-creamDark">
+                —
+              </span>
+            </td>
+            <td class="py-3 px-3">
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-sageTint px-2.5 py-0.5 text-[11px] font-bold text-sage">
+                <span class="h-1.5 w-1.5 rounded-full bg-sage"></span>
+{{c.status==='active'?t.on:t.off}}
+              </span>
+            </td>
+            <td class="py-3 pl-3 text-right text-xs font-medium text-forest/75 whitespace-nowrap">{{i18n.formatDate(c.createdAt)}}</td>
+<td><button class="dots" [disabled]="saving() || loading()" [attr.aria-label]="t.actions+' · '+c.name" (click)="requestToggle(c); actions.showModal()">⋮</button></td></tr>
+} @empty { <tr><td colspan="6">{{loading()?'…':t.empty}}</td></tr> }
+                  </tbody>
+                </table>
+              </div>
+              @if(filtered.length > companyPageSize){
+                <nav class="flex items-center justify-between gap-3 pt-3" [attr.aria-label]="t.companyPagination">
+                  <button class="text-xs font-bold text-sage disabled:opacity-40" [disabled]="companyPage()<=1" (click)="changeCompanyPage(companyPage()-1)">{{t.previous}}</button>
+                  <span class="text-xs text-forest/70">{{t.page}} {{companyPage()}} / {{pageCount}}</span>
+                  <button class="text-xs font-bold text-sage disabled:opacity-40" [disabled]="companyPage()>=pageCount" (click)="changeCompanyPage(companyPage()+1)">{{t.next}}</button>
+                </nav>
+              }
+            </section></div>
+          </div>
+<section #audit class="scroll-mt-28 desktop-activity rounded-2xl bg-ivory border border-stoneLine p-4 sm:p-5">
+  <div class="flex justify-between items-center gap-2">
+    <h2 class="font-extrabold">{{t.audit}}</h2>
+    <button class="text-xs font-bold text-sage" [disabled]="loading() || saving()" (click)="refresh()">{{t.refresh}}</button>
+  </div>
+  @for(event of overview()?.recentAudit; track event.id){
+    <div class="audit-row">
+      <strong>{{companyName(event.companyId)}}</strong>
+      <span>{{event.action==='company.activated'?t.restored:event.action==='company.suspended'?t.blocked:event.action}}</span>
+      <time>{{i18n.formatDate(event.createdAt)}}</time>
+    </div>
+  } @empty { @if(overview()){<p class="text-sm text-sage">{{t.none}}</p>} }
+</section>
+          <aside class="desktop-side lg:col-span-4 space-y-4 sm:space-y-5">
+            <div class="desktop-activity-card rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
+              <div class="flex items-center justify-between gap-2"><h2 class="text-base font-extrabold text-forest">{{t.activity}}</h2><button class="text-xs font-bold text-terracotta" (click)="audit.scrollIntoView()">{{t.viewAll}} →</button></div>
+              <div class="activity-list">
+              @for(event of overview()?.recentAudit; track event.id){
+                <div class="audit-row">
+                  <span class="activity-icon" [class.warn]="event.action==='company.suspended'">
+                    @if(event.action==='company.suspended'){
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 9v6m6-6v6"/></svg>
+                    } @else if(event.action==='company.activated'){
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h18M5 10V6l7-3 7 3v4M5 10v10h14V10M9 20v-6h6v6"/></svg>
+                    } @else {
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h8l4 4v14H7zM15 3v5h4M10 13h6M10 17h6"/></svg>
+                    }
+                  </span>
+                  <div class="activity-copy"><strong>{{companyName(event.companyId)}}</strong><span>{{event.action==='company.activated'?t.restored:event.action==='company.suspended'?t.blocked:event.action}}</span></div><time>{{i18n.formatDate(event.createdAt)}}</time>
+                </div>
+              } @empty { @if(overview()){<p class="text-sm text-sage">{{t.none}}</p>} }
+              </div>
+            </div>
+            <p class="text-xs text-sage desktop-demo-caption">{{t.demo}}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 desktop-demo-cards">
+
+            <!-- Alertas del sistema -->
+            <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
+              <div class="flex items-center justify-between gap-2 mb-3.5">
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-extrabold text-forest">{{t.alerts}}</h2>
+                  <span class="h-5 min-w-[20px] px-1.5 rounded-full bg-terracotta text-white text-[11px] font-bold flex items-center justify-center">
+                    3
+                  </span>
+                </div>
+
+              </div>
+
+              <div class="space-y-2.5">
+                <button type="button" disabled  class="w-full text-left rounded-xl bg-terracottaTint/70 border border-terracotta/20 px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-terracottaTint transition-colors cursor-pointer">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-forest truncate">{{t.exp}}</p>
+                    <p class="text-[11px] text-forest/75 truncate">{{t.week}}</p>
+                  </div>
+                  <span class="text-terracotta font-bold text-sm">›</span>
+                </button>
+
+                <button type="button" disabled  class="w-full text-left rounded-xl bg-cream border border-stoneLine/80 px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-creamDark/60 transition-colors cursor-pointer">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-forest truncate">{{t.payment}}</p>
+                    <p class="text-[11px] text-forest/75 truncate">{{t.review}}</p>
+                  </div>
+                  <span class="text-forest/75 font-bold text-sm">›</span>
+                </button>
+
+                <button type="button" disabled  class="w-full text-left rounded-xl bg-sageTint/80 border border-sage/20 px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-sageTint transition-colors cursor-pointer">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-forest truncate">{{t.update}}</p>
+<p class="text-xs">Riboyo v1.4.0</p>
+                  </div>
+                  <span class="text-sage font-bold text-sm">›</span>
+                </button>
+              </div>
+            </section>
+
+            <!-- Suscripciones por plan -->
+            <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-extrabold text-forest">{{t.byPlan}}</h2>
+<span class="text-xs">Demo · 124</span>
+              </div>
+
+              <div class="space-y-3.5">
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="font-bold text-forest">{{t.pro}}</span>
+                    <span class="font-semibold text-forest/70">56 <span class="text-forest/75 ml-1">45,2%</span></span>
+                  </div>
+                  <div class="h-2 w-full rounded-full bg-creamDark overflow-hidden">
+                    <div class="h-full rounded-full bg-forest" style="width: 45.2%"></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="font-bold text-forest">{{t.basic}}</span>
+                    <span class="font-semibold text-forest/70">48 <span class="text-forest/75 ml-1">38,7%</span></span>
+                  </div>
+                  <div class="h-2 w-full rounded-full bg-creamDark overflow-hidden">
+                    <div class="h-full rounded-full bg-sage" style="width: 38.7%"></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1">
+                    <span class="font-bold text-forest">{{t.business}}</span>
+                    <span class="font-semibold text-forest/70">20 <span class="text-forest/75 ml-1">16,1%</span></span>
+                  </div>
+                  <div class="h-2 w-full rounded-full bg-creamDark overflow-hidden">
+                    <div class="h-full rounded-full bg-terracotta" style="width: 16.1%"></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            </div>
+            <!-- Estado de la plataforma -->
+            <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs desktop-platform-card">
+              <div class="flex items-center justify-between gap-2 mb-3.5">
+                <h2 class="text-base font-extrabold text-forest">{{t.platform}}</h2>
+                <span class="inline-flex items-center gap-1 rounded-full bg-sageTint px-2.5 py-0.5 text-[11px] font-bold text-sage">
+                  <span class="h-1.5 w-1.5 rounded-full bg-sage"></span>
+Demo
+                </span>
+              </div>
+
+              <div class="divide-y divide-stoneLine/60 text-xs">
+                <div class="py-2.5 flex items-center justify-between">
+                  <span class="font-semibold text-forest/80">{{t.services}}</span>
+<span>—</span>
+                </div>
+                <div class="py-2.5 flex items-center justify-between">
+                  <span class="font-semibold text-forest/80">{{t.db}}</span>
+<span>—</span>
+                </div>
+                <div class="py-2.5 flex items-center justify-between">
+                  <span class="font-semibold text-forest/80">{{t.storage}}</span>
+<span>—</span>
+                </div>
+                <div class="pt-2.5 flex items-center justify-between">
+                  <span class="font-semibold text-forest/80">{{t.security}}</span>
+<span>—</span>
+                </div>
+              </div>
+            </section>
+          </aside>
+
+          <section class="dashboard-bottom grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
+            <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
+              <div class="bottom-panel-heading"><h2>{{t.byPlan}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <div class="plan-summary">
+                <div class="plan-donut"><span><strong>124</strong><small>{{t.total}}</small></span></div>
+                <div class="plan-legend">
+                  <p><i class="pro-dot"></i>{{t.pro}} <b>56</b><small>45,2%</small></p>
+                  <p><i class="business-dot"></i>{{t.basic}} <b>48</b><small>38,7%</small></p>
+                  <p><i class="basic-dot"></i>{{t.business}} <b>20</b><small>16,1%</small></p>
+                </div>
+              </div>
+            </article>
+            <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
+              <div class="bottom-panel-heading"><h2>{{t.topSubscribers}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <ol class="top-company-list">
+                <li><span class="rank rank-first">1</span><span>Panadería El Trigal</span><b>68 {{t.active}}</b></li>
+                <li><span class="rank">2</span><span>Cafetería Brisas</span><b>36 {{t.active}}</b></li>
+                <li><span class="rank">3</span><span>Distribuidora Norte</span><b>20 {{t.active}}</b></li>
+              </ol>
+            </article>
+            <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
+              <div class="bottom-panel-heading"><h2>{{t.alerts}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <div class="alert-sample"><span class="alert-icon">!</span><div><strong>{{t.alertTitle}}</strong><p>{{t.alertSample}}</p></div><span>›</span></div>
+            </article>
+          </section>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+<dialog #session><strong>Super Admin</strong><div><button (click)="session.close()">{{t.cancel}}</button><button (click)="session.close(); logout()">{{t.logout}}</button></div></dialog>
+<dialog #actions>
+@if(pendingCompany(); as c){
+  <strong>{{c.name}}</strong>
+  <div class="action-list">
+    <button (click)="actions.close(); details.showModal()">{{t.details}}</button>
+    <button (click)="actions.close(); confirm.showModal()">{{c.status==='active'?t.pause:t.resume}}</button>
+    <button (click)="actions.close()">{{t.cancel}}</button>
+  </div>
+}
+</dialog>
+<dialog #details>
+@if(pendingCompany(); as c){
+<strong>{{c.name}}</strong><p>{{c.slug}}</p>
+<p>{{t.branches}} · {{c.branchCount}}</p><p>{{t.owners}} · {{c.ownerCount}}</p>
+@for(owner of c.owners; track owner.displayName + owner.createdAt){
+<p class="owner-detail">{{owner.displayName}} <span>{{i18n.formatDate(owner.createdAt)}}</span></p>
+} @empty { <p>{{t.none}}</p> }
+<p>{{t.date}} · {{i18n.formatDate(c.createdAt)}}</p>
+<div><button (click)="details.close()">{{t.close}}</button></div>
+}
+</dialog>
+<dialog #confirm (close)="pendingCompany.set(null)">
+@if(pendingCompany(); as c){
+<strong>{{c.status==='active'?t.pause:t.resume}} · {{c.name}}</strong>
+<p>{{c.status==='active'?t.stop:t.start}}</p>
+<div><button (click)="confirm.close()">{{t.cancel}}</button><button (click)="confirmToggle(); confirm.close()">{{t.confirm}}</button></div>
+}
+</dialog>
+@if(modal; as mode){
+  <rb-auth-modal-host [open]="true" [mode]="mode" [profile]="auth.profile()" (closed)="modal=null" (completed)="complete($event)" />
+}
+</div>
