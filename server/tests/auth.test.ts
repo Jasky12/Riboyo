@@ -102,7 +102,79 @@ test('owner registration, session cookies, branch context, profile and tenant is
   }
 });
 
-test('recovery uses a one-use browser-bound challenge and revokes previous sessions', async () => {
+function configureSimulation(t: import('node:test').TestContext, mode?: string) {
+  const keys = ['NODE_ENV', 'RIBOYO_TEST_SUPER_ADMIN', 'RIBOYO_TEST_ADMIN_EMAIL', 'RIBOYO_TEST_ADMIN_PASSWORD'];
+  for (const key of keys) {
+    const previous = process.env[key];
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+    delete process.env[key];
+  }
+  if (mode) process.env['NODE_ENV'] = mode;
+}
+
+for (const mode of ['production', 'staging', undefined, 'test', 'development']) {
+  test('simulation policy for ' + (mode ?? 'unset environment'), async t => {
+    configureSimulation(t, mode);
+    const email = randomEmail('qa');
+    const password = randomText('admin');
+    process.env['RIBOYO_TEST_SUPER_ADMIN'] = '1';
+    process.env['RIBOYO_TEST_ADMIN_EMAIL'] = email;
+    process.env['RIBOYO_TEST_ADMIN_PASSWORD'] = password;
+    const enabled = mode === 'test' || mode === 'development';
+    const app = await startApp();
+    try {
+      const post = (path: string, body: object) => jsonRequest(app.baseUrl, '/api/auth/' + path, {
+        method: 'POST', body: JSON.stringify(body),
+      });
+      const login = await post('login', { email, password });
+      assert.equal(login.status, enabled ? 200 : 401);
+      if (enabled) {
+        const overview = await jsonRequest(app.baseUrl, '/api/admin/overview', { headers: { cookie: cookieFrom(login) } });
+        assert.equal(overview.status, 200);
+      }
+      const owner = randomEmail('owner');
+      const registration = await post('register', { email: owner, password, displayName: 'Owner QA',
+        companyName: 'Local QA', branchName: 'Central', city: 'Santiago' });
+      assert.equal(registration.status, 201);
+      const request = await post('recovery/request', { email: owner });
+      assert.equal(request.status, enabled ? 200 : 404);
+      assert.equal(request.headers.has('set-cookie'), enabled);
+      const confirm = await post('recovery/confirm', { newPassword: randomText('new') });
+      assert.equal(confirm.status, enabled ? 400 : 404);
+      if (!enabled) assert.equal((await post('login', { email: owner, password })).status, 200);
+    } finally { await app.close(); }
+  });
+}
+
+test('test admin has no fallback credentials and requires explicit opt-in', t => {
+  configureSimulation(t, 'development');
+  assert.doesNotThrow(() => createApp());
+  process.env['RIBOYO_TEST_SUPER_ADMIN'] = '1';
+  assert.throws(() => createApp(), /Test admin requires/);
+  process.env['RIBOYO_TEST_ADMIN_EMAIL'] = randomEmail('qa');
+  assert.throws(() => createApp(), /Test admin requires/);
+  process.env['RIBOYO_TEST_ADMIN_PASSWORD'] = 'short';
+  assert.throws(() => createApp());
+});
+
+test('production refuses even an outstanding simulated challenge', t => {
+  configureSimulation(t, 'development');
+  const service = new AuthService(new MemoryStore());
+  const email = randomEmail('owner');
+  const owner = service.registerOwner({ email, password: randomText('password'), displayName: 'QA Owner',
+    companyName: 'QA Restaurant', branchName: 'Main', city: 'Santiago' });
+  const challenge = service.requestRecovery({ email }).recoveryCookie;
+  assert.ok(challenge);
+  process.env['NODE_ENV'] = 'production';
+  assert.throws(() => service.confirmRecovery(challenge, { newPassword: randomText('changed') }), { code: 'RECOVERY_DISABLED' });
+  assert.ok(service.getProfile(owner.sessionToken));
+});
+
+test('recovery uses a one-use browser-bound challenge and revokes previous sessions', async t => {
+  configureSimulation(t, 'test');
   const app = await startApp();
   const oldPassword = randomText('old-password');
   const newPassword = randomText('new-password');
@@ -115,6 +187,10 @@ test('recovery uses a one-use browser-bound challenge and revokes previous sessi
     const requestBody = await request.clone().json() as { accepted: boolean; code?: string };
     assert.equal(requestBody.accepted, true);
     assert.equal('code' in requestBody, false);
+    const unknownRequest = await jsonRequest(app.baseUrl, '/api/auth/recovery/request', { method: 'POST', body: JSON.stringify({ email: randomEmail('unknown') }) });
+    assert.equal(unknownRequest.status, request.status);
+    assert.deepEqual(await unknownRequest.json(), requestBody);
+    assert.equal(unknownRequest.headers.get('set-cookie'), null);
     const recoveryCookie = cookieFrom(request, 'riboyo_recovery');
     const confirm = await jsonRequest(app.baseUrl, '/api/auth/recovery/confirm', {
       method: 'POST',
@@ -139,6 +215,12 @@ test('recovery uses a one-use browser-bound challenge and revokes previous sessi
       body: JSON.stringify({ newPassword: randomText('unused-password') }),
     });
     assert.equal(reused.status, 400);
+    const invalid = await jsonRequest(app.baseUrl, '/api/auth/recovery/confirm', {
+      method: 'POST',
+      headers: { cookie: 'riboyo_recovery=unknown.invalid-token' },
+      body: JSON.stringify({ newPassword: randomText('unused-password') }),
+    });
+    assert.equal(invalid.status, 400);
   } finally {
     await app.close();
   }
@@ -178,8 +260,16 @@ test('role authorization denies self-escalation and revokes parallel sessions', 
 
   const assignment = service.assignRole(owner.sessionToken, { targetUserId: employee.id, role: 'waiter', branchId: owner.profile.branches[0].id });
   assert.equal(assignment.role, 'waiter');
+  const employeeSession = service.login({ email: employee.email, password: employeePassword }).sessionToken;
+  assert.ok(service.getProfile(employeeSession)?.permissions.includes('branch:read'));
   assert.throws(() => service.assignRole(owner.sessionToken, { targetUserId: owner.profile.user.id, role: 'branch_admin', branchId: owner.profile.branches[0].id }), /own privileges/);
   service.revokeRole(owner.sessionToken, assignment.id);
+  const restricted = service.getProfile(employeeSession);
+  assert.ok(restricted);
+  assert.equal(restricted.permissions.includes('branch:read'), false);
+  assert.equal(restricted.activeBranchId, null);
+  assert.equal(restricted.branches.length, 0);
+  assert.throws(() => service.switchBranch(employeeSession, owner.profile.branches[0].id));
 
   const secondSession = service.login({ email: owner.profile.user.email, password: ownerPassword }).sessionToken;
   const changed = service.changePassword(owner.sessionToken, { currentPassword: ownerPassword, newPassword: randomText('changed-password') });
