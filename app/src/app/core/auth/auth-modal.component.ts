@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { original } from '../i18n/hero';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, isDevMode, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  IonBadge, IonButton, IonButtons, IonContent, IonInput, IonItem, IonLabel, IonList,
-  IonIcon, IonSelect, IonSelectOption, IonSpinner, IonText,
+  IonBadge, IonButton, IonInput, IonItem, IonLabel, IonList,
+  IonSelect, IonSelectOption, IonText,
 } from '@ionic/angular';
 import { ApiError, AuthProfile, LocaleCode, RoleCode } from '../http/api-client.service';
 import { AuthService } from './auth.service';
@@ -19,12 +20,14 @@ interface RoleRow { code: RoleCode; label: TranslationKey; }
 @Component({
   selector: 'rb-auth-modal',
   standalone: true,
-  imports: [FormsModule, IonBadge, IonButton, IonButtons, IonContent, IonIcon, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonSpinner, IonText, TranslatePipe],
+  imports: [FormsModule, IonBadge, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonText, TranslatePipe],
   templateUrl: './auth-modal.component.html',
   styleUrl: './auth-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AuthModalComponent {
+  readonly simulatedRecovery = isDevMode();
+  readonly languageNames: Record<LocaleCode, string> = { es: 'Español', en: 'English', fr: 'Français', ht: 'Kreyòl', pt: 'Português', it: 'Italiano' };
   private readonly auth = inject(AuthService);
   readonly i18n = inject(I18nService);
   private readonly visiblePasswords = signal<ReadonlySet<string>>(new Set());
@@ -43,14 +46,39 @@ export class AuthModalComponent {
     { code: 'kitchen', label: 'auth.roleKitchen' }, { code: 'bar', label: 'auth.roleBar' },
   ];
   readonly form = {
-    displayName: '', email: '', password: '', confirmPassword: '', companyName: '', branchName: '', city: '',
+    displayName: '', email: '', password: '', confirmPassword: '', branchName: '', city: '',
     currentPassword: '', newPassword: '', newPasswordConfirm: '', preferredLocale: 'es' as LocaleCode, branchId: '',
   };
 
+  readonly step = signal<1 | 2>(1);
+  readonly steps = {
+    es: ['Empresa', 'Cuenta', 'Continuar', 'Volver'],
+    en: ['Business', 'Account', 'Continue', 'Back'],
+    fr: ['Entreprise', 'Compte', 'Continuer', 'Retour'],
+    ht: ['Antrepriz', 'Kont', 'Kontinye', 'Retounen'],
+    pt: ['Empresa', 'Conta', 'Continuar', 'Voltar'],
+    it: ['Azienda', 'Account', 'Continua', 'Indietro'],
+  };
+
+  changeStep(step: 1 | 2): void {
+    this.errorKey.set(null);
+    this.noticeKey.set(null);
+    this.visiblePasswords.set(new Set());
+    this.step.set(step);
+  }
+
   ngOnChanges(): void {
+    this.step.set(1);
     this.errorKey.set(null); this.noticeKey.set(null); this.visiblePasswords.set(new Set());
     if (this.mode === 'profile' && this.profile) { this.form.displayName = this.profile.user.displayName; this.form.preferredLocale = this.profile.user.preferredLocale; }
     if (this.mode === 'branch' && this.profile) this.form.branchId = this.profile.activeBranchId ?? this.profile.branches[0]?.id ?? '';
+  }
+
+  get copy() {
+    const locale = this.i18n.locale();
+    if (locale !== 'es' && locale !== 'en') return null;
+    const key = this.mode === 'register' ? 'register' : this.mode === 'recovery-request' ? 'recover' : 'login';
+    return original[locale].modes[key];
   }
 
   titleKey(): TranslationKey {
@@ -67,14 +95,23 @@ export class AuthModalComponent {
   passwordLabel(field: string): TranslationKey { return this.visiblePasswords().has(field) ? 'auth.hidePassword' : 'auth.showPassword'; }
 
   submit(): void {
-    if (this.mode === 'verification') return;
+    if (this.busy() || this.mode === 'verification') return;
     this.errorKey.set(null); this.noticeKey.set(null);
+    if (this.mode === 'register' && this.step() === 1) {
+      const {displayName, branchName, city} = this.form;
+      if ([displayName, branchName, city].some(value => !value.trim())) {
+        this.errorKey.set('auth.formRequired');
+        return;
+      }
+      this.changeStep(2);
+      return;
+    }
     if (!this.validForMode()) return;
     this.busy.set(true);
     if (this.mode === 'login') {
       this.auth.login({ email: this.form.email, password: this.form.password }).subscribe(this.success);
     } else if (this.mode === 'register') {
-      this.auth.registerOwner({ displayName: this.form.displayName, email: this.form.email, password: this.form.password, companyName: this.form.companyName, branchName: this.form.branchName, city: this.form.city, preferredLocale: this.form.preferredLocale }).subscribe({
+      this.auth.registerOwner({ displayName: this.form.displayName, email: this.form.email, password: this.form.password, companyName: this.form.displayName.trim(), branchName: this.form.branchName, city: this.form.city, preferredLocale: this.form.preferredLocale }).subscribe({
         next: (profile) => { this.busy.set(false); this.profile = profile; this.mode = 'verification'; this.completed.emit({ profile, close: false }); }, error: (error) => this.failure(error),
       });
     } else if (this.mode === 'recovery-request') {
@@ -91,7 +128,7 @@ export class AuthModalComponent {
   }
 
   continueVerification(): void { this.completed.emit({ profile: this.profile, close: true }); }
-  chooseMode(mode: AuthModalMode): void { this.errorKey.set(null); this.noticeKey.set(null); this.mode = mode; }
+  chooseMode(mode: AuthModalMode): void { this.changeStep(1); this.mode = mode; }
   roleLabel(role: RoleCode): TranslationKey { return this.roles.find((item) => item.code === role)?.label ?? 'auth.roleManagement'; }
 
   private readonly success = {
@@ -102,9 +139,9 @@ export class AuthModalComponent {
 
   private validForMode(): boolean {
     const required = this.mode === 'login' || this.mode === 'recovery-request'
-      ? [this.form.email, this.mode === 'login' ? this.form.password : '']
+      ? this.mode === 'login' ? [this.form.email, this.form.password] : [this.form.email]
       : this.mode === 'register'
-        ? [this.form.displayName, this.form.email, this.form.password, this.form.confirmPassword, this.form.companyName, this.form.branchName, this.form.city]
+        ? [this.form.displayName, this.form.email, this.form.password, this.form.confirmPassword, this.form.branchName, this.form.city]
         : this.mode === 'recovery-confirm' ? [this.form.newPassword, this.form.newPasswordConfirm]
           : this.mode === 'profile' ? [this.form.displayName]
             : this.mode === 'change-password' ? [this.form.currentPassword, this.form.newPassword, this.form.newPasswordConfirm] : [this.form.branchId];

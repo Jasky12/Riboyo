@@ -1,46 +1,234 @@
-<div class="modal-header">
-  <div>
-    <p class="modal-eyebrow">Riboyo</p>
-    <h2>{{ titleKey() | t }}</h2>
-  </div>
-  <ion-buttons>
-    <ion-button class="icon-button" fill="clear" [attr.aria-label]="'auth.close' | t" (click)="closed.emit()"><ion-icon name="close-outline" aria-hidden="true" /></ion-button>
-  </ion-buttons>
-</div>
+<div class="modal-card relative text-forest">
+      <!-- Cabecera decorativa con ondas suaves en verde salvia/bosque y crema cálida -->
+      <div class="relative h-16 w-full overflow-hidden pointer-events-none select-none">
+        <svg class="w-full h-full" viewBox="0 0 460 100" fill="none" preserveAspectRatio="none">
+          <!-- Onda crema/salvia suave -->
+          <path d="M160 0H460V86C405 96 365 65 305 46C245 27 205 16 160 0Z" fill="#E6EDE8" />
+          <!-- Onda bosque/salvia translúcida -->
+          <path d="M235 0H460V64C422 72 382 52 336 33C292 15 262 8 235 0Z" fill="#244A3B" fill-opacity="0.16" />
+          <!-- Detalle sutil terracota -->
+          <path d="M335 0H460V34C432 38 400 22 335 0Z" fill="#C85A32" fill-opacity="0.14" />
+        </svg>
+      </div>
 
-<ion-content class="auth-modal-content">
-  <form class="auth-form" (ngSubmit)="submit()" novalidate>
+      @if (mode === 'register' && step()===2) {
+        <button type="button" class="registration-back absolute top-4 left-4 z-20" [disabled]="busy()" (click)="changeStep(1)">
+          <span aria-hidden="true">←</span> {{steps[i18n.locale()][3]}}
+        </button>
+      }
+      <!-- Botón circular de cierre 'X' arriba a la derecha -->
+      <button
+        type="button"
+        (click)="closed.emit()"
+        [attr.aria-label]="'auth.close' | t"
+        class="absolute top-4 right-4 z-20 h-9 w-9 rounded-full bg-white/95 hover:bg-creamDark text-forest/75 hover:text-forest border border-stoneLine/70 shadow-xs flex items-center justify-center transition-all cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <!-- Cuerpo del Modal -->
+      <div class="px-5 sm:px-6 pb-5 -mt-8 relative z-10">
+
+        <!-- Logo centrado de Riboyo con gorro de chef -->
+        <div class="flex flex-col items-center text-center mb-3">
+          <div class="text-forest mb-0.5">
+            <svg class="w-9 h-9 mx-auto" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21V18.5C6.5 17.8 5 15.6 5 13C5 9.9 7.5 7.5 10.6 7.5C11.3 7.5 12 7.6 12.6 7.9C13.4 6.2 15.1 5 17 5C19.6 5 21.7 7 21.9 9.5C24.8 9.8 27 12.2 27 15.1C27 17.6 25.3 19.8 23 20.4V23C23 24.1 22.1 25 21 25H11C9.9 25 9 24.1 9 23V21Z" />
+              <path d="M9 21H23" />
+              <circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none" />
+            </svg>
+          </div>
+          <span class="text-xl font-extrabold tracking-tight text-forest">Riboyo</span>
+        </div>
+
+
+@if (mode === 'login' || mode === 'register' || mode === 'recovery-request') {
+        <!-- Título y subtítulo dinámicos según el modo (login / register / recover) -->
+        <div class="mb-3">
+          <h2 id="modal-heading" class="text-[23px] font-extrabold tracking-tight text-forest leading-tight">{{ copy?.heading ?? (titleKey() | t) }} </h2>
+          @if (mode === 'register') {
+            <div class="flex items-center gap-2 mt-2 text-xs font-bold text-sage" aria-live="polite">
+              <span [attr.aria-current]="step()===1 ? 'step' : null">1 · {{steps[i18n.locale()][0]}}</span>
+              <span class="flex-1 rounded-full bg-sageTint h-1"><span class="block h-full rounded-full bg-terracotta" [style.width.%]="step()*50"></span></span>
+              <span [class.opacity-60]="step()===1" [attr.aria-current]="step()===2 ? 'step' : null">2 · {{steps[i18n.locale()][1]}}</span>
+            </div>
+          } @else {
+          <p id="modal-subheading" class="text-sm text-forest/65 mt-1">{{ copy?.subheading ?? ((mode === 'login' ? 'auth.loginIntro' : 'auth.recoveryHint') | t) }} </p>
+          }
+        </div>
+
+        <!-- Formulario Interactivo -->
+        <form id="modal-auth-form" (ngSubmit)="submit()" novalidate class="space-y-3">
+
+          @if (mode === 'register' && step() === 1) {
+          <label class="block text-xs font-bold">{{ {es:'Nombre',en:'Name',fr:'Nom',ht:'Non',pt:'Nome',it:'Nome'}[i18n.locale()] }} *
+<input class="w-full rounded-xl bg-white border border-stoneLine px-4 py-2 text-sm text-forest" name="displayName" [(ngModel)]="form.displayName" required /></label>
+<label class="block text-xs font-bold">{{ {es:'Sucursal',en:'Branch',fr:'Succursale',ht:'Filyal',pt:'Filial',it:'Filiale'}[i18n.locale()] }} *
+<input class="w-full rounded-xl bg-white border border-stoneLine px-4 py-2 text-sm text-forest" name="branchName" [(ngModel)]="form.branchName" required /></label>
+<label class="block text-xs font-bold">{{ 'auth.city' | t }} *
+<input class="w-full rounded-xl bg-white border border-stoneLine px-4 py-2 text-sm text-forest" name="city" [(ngModel)]="form.city" required /></label>
+} @else {
+<!-- Campo Correo electrónico * -->
+          <div class="space-y-1.5">
+            <label for="modal-email" id="lbl-modal-email" class="block text-xs font-bold text-forest">{{ copy?.emailLabel ?? ('auth.email' | t) }} <span class="text-terracotta">*</span>
+            </label>
+            <div class="relative">
+              <!-- Ícono de sobre -->
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-forest/45 pointer-events-none">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
+                </svg>
+              </span>
+              <input
+                id="modal-email" name="email" autocomplete="email" [(ngModel)]="form.email"
+                type="email"
+                required
+                [placeholder]="copy?.emailPlaceholder ?? ('auth.emailPlaceholder' | t)"
+                class="w-full rounded-xl bg-white border border-stoneLine pl-10 pr-4 py-2 text-sm text-forest placeholder:text-forest/40 focus:outline-none focus:border-forest focus:ring-2 focus:ring-forest/10 transition-all"
+              />
+            </div>
+          </div>
+
+          @if (mode !== 'recovery-request') {
+<!-- Campo Contraseña * con candado y botón funcional de ojo -->
+          <div id="modal-group-password" class="space-y-1.5">
+            <label for="modal-password" id="lbl-modal-password" class="block text-xs font-bold text-forest">{{ copy?.passwordLabel ?? ('auth.password' | t) }} <span class="text-terracotta">*</span>
+            </label>
+            <div class="relative">
+              <!-- Ícono candado -->
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-forest/45 pointer-events-none">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path stroke-linecap="round" d="M8 11V7a4 4 0 1 1 8 0v4" />
+                </svg>
+              </span>
+              <input
+                id="modal-password"
+                [type]="passwordType('login')" name="password" [(ngModel)]="form.password" [autocomplete]="mode === 'login' ? 'current-password' : 'new-password'"
+                required
+                [placeholder]="mode === 'register' ? ('auth.passwordRule' | t) : ('auth.passwordPlaceholder' | t)"
+                class="w-full rounded-xl bg-white border border-stoneLine pl-10 pr-11 py-2 text-sm text-forest placeholder:text-forest/40 focus:outline-none focus:border-forest focus:ring-2 focus:ring-forest/10 transition-all"
+              />
+              <!-- Botón Ojo Mostrar/Ocultar -->
+              <button
+                type="button"
+                (click)="togglePassword('login')"
+                [attr.aria-label]="passwordLabel('login') | t"
+                class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-forest/50 hover:text-forest transition-colors cursor-pointer"
+              >
+                <svg [class.hidden]="passwordType('login') === 'text'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg [class.hidden]="passwordType('login') === 'password'" class=" w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.36 5.36A9.77 9.77 0 0 1 12 5c6 0 9.75 7 9.75 7a16.8 16.8 0 0 1-3.11 4.19M6.53 6.53A16.7 16.7 0 0 0 2.25 12s3.75 7 9.75 7c1.61 0 3.09-.38 4.41-1.02" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          }
+@if (mode === 'register') {
+<label class="block text-xs font-bold">{{ 'auth.confirmPassword' | t }} *
+<div class="relative">
+  <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-forest/45 pointer-events-none">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" /><path stroke-linecap="round" d="M8 11V7a4 4 0 1 1 8 0v4" /></svg>
+  </span>
+  <input class="w-full rounded-xl bg-white border border-stoneLine pl-10 pr-11 py-2 text-sm text-forest" name="confirmPassword" [(ngModel)]="form.confirmPassword" [type]="passwordType('confirm')" autocomplete="new-password" required />
+  <button type="button" (click)="togglePassword('confirm')" [attr.aria-label]="passwordLabel('confirm') | t" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-forest/50 hover:text-forest transition-colors cursor-pointer">
+    <svg [class.hidden]="passwordType('confirm') === 'text'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" /><circle cx="12" cy="12" r="3" /></svg>
+    <svg [class.hidden]="passwordType('confirm') === 'password'" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.36 5.36A9.77 9.77 0 0 1 12 5c6 0 9.75 7 9.75 7a16.8 16.8 0 0 1-3.11 4.19M6.53 6.53A16.7 16.7 0 0 0 2.25 12s3.75 7 9.75 7c1.61 0 3.09-.38 4.41-1.02" /></svg>
+  </button>
+</div></label>
+<label class="block text-xs font-bold">{{ 'auth.preferredLocale' | t }}
+<select class="w-full rounded-xl bg-white border border-stoneLine px-4 py-2 text-sm text-forest" name="preferredLocale" [(ngModel)]="form.preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <option [value]="locale">{{ languageNames[locale] }}</option> }</select></label>
+}
+}
+@if (mode === 'login') {
+<!-- Enlace alineado a la derecha: ¿Olvidaste tu contraseña? -->
+          <div id="modal-forgot-row" class="flex justify-end">
+            <button
+              type="button"
+              (click)="chooseMode('recovery-request')"
+              id="btn-forgot-password"
+              [disabled]="!simulatedRecovery"
+              class="text-xs font-bold text-terracotta hover:text-terracottaHover transition-colors cursor-pointer"
+            >{{ 'auth.forgotPassword' | t }} </button>
+          </div>
+
+          }
+<!-- Mensaje de validación / respuesta interactiva -->
+          <div
+            id="modal-feedback"
+            role="status"
+            [hidden]="!errorKey() && !noticeKey()" class="rounded-xl bg-sageTint border border-sage/25 px-3.5 py-2 text-xs font-medium text-forest leading-relaxed"
+          >@if (errorKey(); as error) { {{ error | t }} } @if (noticeKey(); as notice) { {{ notice | t }} }</div>
+
+          <!-- Botón ancho principal en verde bosque profundo -->
+          <button
+            type="submit" [disabled]="busy()"
+            id="modal-submit-btn"
+            class="w-full rounded-xl bg-forest hover:bg-forestHover active:scale-[0.995] py-2.5 px-5 text-sm font-bold text-cream shadow-md transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <!-- Ícono flecha de acceso -->
+            <svg class="w-4 h-4 text-terracotta" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
+            </svg>
+            <span id="modal-submit-text">{{ mode === 'register' && step()===1 ? steps[i18n.locale()][2] : (busy() ? ('auth.loading' | t) : copy?.submit ?? ((mode === 'login' ? 'public.login' : mode === 'register' ? 'auth.submitRegister' : 'auth.submitRecovery') | t)) }}</span>
+          </button>
+        </form>
+
+        <!-- Separador central "o" -->
+        <div class="relative my-3 flex items-center justify-center">
+          <div class="w-full border-t border-stoneLine"></div>
+          <span id="modal-or-text" class="bg-[#FDFBF7] px-3 text-xs font-semibold text-forest/45">{{ {es:'o',en:'or',fr:'ou',ht:'oswa',pt:'ou',it:'o'}[i18n.locale()] }} </span>
+        </div>
+
+        <!-- Pie del modal con fondo suave crema/salvia -->
+        <div class="modal-footer-card rounded-2xl bg-sageTint/75 border border-sage/15 p-2.5 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <!-- Ícono de local -->
+            <div class="h-10 w-10 rounded-xl bg-white border border-stoneLine/70 text-sage flex items-center justify-center shrink-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1.5-5h15L21 9M3 9h18M3 9v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V9M9 20v-6h6v6" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <p id="modal-footer-title" class="text-xs font-extrabold text-forest leading-snug">{{ copy?.footerTitle ?? ((mode === 'login' ? 'auth.noAccount' : 'public.login') | t) }} </p>
+              @if (copy?.footerDesc) { <p id="modal-footer-desc" class="text-[11px] font-medium text-forest/65 leading-snug mt-0.5">{{ copy?.footerDesc }}</p> }
+            </div>
+          </div>
+
+          <button
+            type="button"
+            (click)="chooseMode(mode === 'login' ? 'register' : 'login')"
+            id="modal-footer-btn"
+            class="shrink-0 rounded-xl border-[1.5px] border-forest/30 bg-white hover:bg-forest hover:text-cream hover:border-forest px-3.5 py-2 text-xs font-bold text-forest transition-all cursor-pointer"
+          >{{ copy?.footerBtn ?? ((mode === 'login' ? 'public.register' : 'public.login') | t) }} </button>
+        </div>
+
+
+} @else {
+<h2 id="modal-heading" class="text-[26px] font-extrabold">{{ titleKey() | t }}</h2>
+<form class="auth-form" (ngSubmit)="submit()" novalidate>
     @if (errorKey(); as error) { <ion-text color="danger" class="form-feedback" role="alert">{{ error | t }}</ion-text> }
     @if (noticeKey(); as notice) { <ion-text color="success" class="form-feedback" role="status">{{ notice | t }}</ion-text> }
 
     @switch (mode) {
-      @case ('login') {
-        <p class="modal-intro">{{ 'auth.loginIntro' | t }}</p>
-        <div class="login-field"><ion-label>{{ 'auth.email' | t }}</ion-label><ion-item><ion-icon name="mail-outline" slot="start" aria-hidden="true" /><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" [placeholder]="'auth.emailPlaceholder' | t" /></ion-item></div>
-        <div class="login-field"><ion-label>{{ 'auth.password' | t }}</ion-label><ion-item><ion-icon name="lock-closed-outline" slot="start" aria-hidden="true" /><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('login')" autocomplete="current-password" [placeholder]="'auth.passwordPlaceholder' | t" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('login') | t" (click)="togglePassword('login')"><ion-icon [name]="passwordType('login') === 'password' ? 'eye-outline' : 'eye-off-outline'" aria-hidden="true" /></ion-button></ion-item></div>
-        <ion-button class="forgot-action" fill="clear" type="button" (click)="chooseMode('recovery-request')">{{ 'auth.forgotPassword' | t }}</ion-button>
-        <ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">@if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitLogin' | t }} }</ion-button>
-        <div class="secondary-actions"><span>{{ 'auth.noAccount' | t }}</span><ion-button fill="clear" type="button" (click)="chooseMode('register')">{{ 'public.register' | t }}</ion-button></div>
-      }
-      @case ('register') {
-        <p class="modal-intro">{{ 'auth.registerIntro' | t }}</p>
-        <fieldset><legend>{{ 'auth.ownerData' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item></div></fieldset>
-        <fieldset><legend>{{ 'auth.companyData' | t }}</legend><ion-item><ion-label position="stacked">{{ 'auth.companyName' | t }}</ion-label><ion-input [(ngModel)]="form.companyName" name="companyName" autocomplete="organization" /></ion-item></fieldset>
-        <fieldset><legend>{{ 'auth.branchData' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.branchName' | t }}</ion-label><ion-input [(ngModel)]="form.branchName" name="branchName" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.city' | t }}</ion-label><ion-input [(ngModel)]="form.city" name="city" autocomplete="address-level2" /></ion-item></div></fieldset>
-        <fieldset><legend>{{ 'auth.credentials' | t }}</legend><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.password' | t }}</ion-label><ion-input [(ngModel)]="form.password" name="password" [type]="passwordType('register')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('register') | t" (click)="togglePassword('register')"><span aria-hidden="true">{{ passwordType('register') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.confirmPassword" name="confirmPassword" [type]="passwordType('register-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('register-confirm') | t" (click)="togglePassword('register-confirm')"><span aria-hidden="true">{{ passwordType('register-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <ion-select-option [value]="locale">{{ locale }}</ion-select-option> }</ion-select></ion-item></fieldset>
-        <ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">@if (busy()) { <ion-spinner name="dots" /> } @else { {{ 'auth.submitRegister' | t }} }</ion-button><ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'public.login' | t }}</ion-button>
-      }
-      @case ('recovery-request') {
-        <p class="modal-intro">{{ 'auth.recoveryHint' | t }}</p><ion-item><ion-label position="stacked">{{ 'auth.email' | t }}</ion-label><ion-input [(ngModel)]="form.email" name="email" type="email" autocomplete="email" inputmode="email" /></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecovery' | t }}</ion-button><ion-button expand="block" fill="clear" type="button" (click)="chooseMode('login')">{{ 'public.login' | t }}</ion-button>
-      }
       @case ('recovery-confirm') {
         <p class="modal-intro">{{ 'auth.recoveryHint' | t }}</p><div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" [type]="passwordType('recovery')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('recovery') | t" (click)="togglePassword('recovery')"><span aria-hidden="true">{{ passwordType('recovery') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPasswordConfirm" name="newPasswordConfirm" [type]="passwordType('recovery-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('recovery-confirm') | t" (click)="togglePassword('recovery-confirm')"><span aria-hidden="true">{{ passwordType('recovery-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitRecoveryConfirm' | t }}</ion-button>
       }
       @case ('verification') { <div class="verification-state"><div class="verification-mark" aria-hidden="true">✓</div><h3>{{ 'auth.verificationTitle' | t }}</h3><p>{{ 'auth.verificationMessage' | t }}</p><ion-button class="primary-action" expand="block" type="button" (click)="continueVerification()">{{ 'auth.continue' | t }}</ion-button></div> }
-      @case ('profile') { <ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <ion-select-option [value]="locale">{{ locale }}</ion-select-option> }</ion-select></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitProfile' | t }}</ion-button> }
+      @case ('profile') { <ion-item><ion-label position="stacked">{{ 'auth.displayName' | t }}</ion-label><ion-input [(ngModel)]="form.displayName" name="displayName" autocomplete="name" /></ion-item><ion-item><ion-label position="stacked">{{ 'auth.preferredLocale' | t }}</ion-label><ion-select [(ngModel)]="form.preferredLocale" name="preferredLocale">@for (locale of i18n.availableLocales(); track locale) { <ion-select-option [value]="locale">{{ languageNames[locale] }}</ion-select-option> }</ion-select></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitProfile' | t }}</ion-button> }
       @case ('change-password') { <div class="field-grid"><ion-item><ion-label position="stacked">{{ 'auth.currentPassword' | t }}</ion-label><ion-input [(ngModel)]="form.currentPassword" name="currentPassword" [type]="passwordType('current')" autocomplete="current-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('current') | t" (click)="togglePassword('current')"><span aria-hidden="true">{{ passwordType('current') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.newPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPassword" name="newPassword" [type]="passwordType('new')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('new') | t" (click)="togglePassword('new')"><span aria-hidden="true">{{ passwordType('new') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item><ion-item><ion-label position="stacked">{{ 'auth.confirmPassword' | t }}</ion-label><ion-input [(ngModel)]="form.newPasswordConfirm" name="newPasswordConfirm" [type]="passwordType('new-confirm')" autocomplete="new-password" /><ion-button class="field-icon" fill="clear" type="button" slot="end" [attr.aria-label]="passwordLabel('new-confirm') | t" (click)="togglePassword('new-confirm')"><span aria-hidden="true">{{ passwordType('new-confirm') === 'password' ? '◉' : '◌' }}</span></ion-button></ion-item></div><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.submitPassword' | t }}</ion-button> }
       @case ('branch') { @if (profile?.branches?.length) { <ion-item><ion-label position="stacked">{{ 'auth.selectBranch' | t }}</ion-label><ion-select [(ngModel)]="form.branchId" name="branchId">@for (branch of profile?.branches ?? []; track branch.id) { <ion-select-option [value]="branch.id">{{ branch.name }} · {{ branch.city }}</ion-select-option> }</ion-select></ion-item><ion-button class="primary-action" expand="block" type="submit" [disabled]="busy()">{{ 'auth.selectBranchAction' | t }}</ion-button> } @else { <ion-text class="modal-intro">{{ 'auth.noBranches' | t }}</ion-text> } }
       @case ('roles') { <ion-text class="modal-intro">{{ 'auth.roleManagement' | t }}</ion-text><ion-list>@for (role of roles; track role.code) { <ion-item><ion-label>{{ role.label | t }}</ion-label><ion-badge slot="end" color="light">{{ role.code }}</ion-badge></ion-item> }</ion-list>@if (profile; as current) { <ion-text class="modal-intro">{{ 'auth.permissionList' | t }}: {{ current.permissions.join(', ') }}</ion-text> } }
     }
   </form>
-</ion-content>
+
+}
+</div>
+</div>
