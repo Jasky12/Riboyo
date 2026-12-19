@@ -20,6 +20,10 @@ export class AuthService {
   readonly loading = signal(false);
   readonly isAuthenticated = computed(() => this.profile() !== null);
 
+  workspace(profile: AuthProfile): string {
+    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : '/private';
+  }
+
   load(): Observable<AuthProfile | null> {
     if (this.ready) return of(this.profile());
     if (this.inFlight) return this.inFlight;

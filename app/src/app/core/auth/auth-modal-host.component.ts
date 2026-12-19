@@ -8,7 +8,7 @@ import { AuthProfile } from '../http/api-client.service';
   standalone: true,
   imports: [IonModal, AuthModalComponent],
   template: `
-    <ion-modal [isOpen]="open" [cssClass]="modalClass()" [backdropDismiss]="false" (didDismiss)="closed.emit()">
+    <ion-modal [isOpen]="open" [cssClass]="modalClass()" [backdropDismiss]="mode === 'login'" aria-labelledby="modal-heading" (didDismiss)="closed.emit()">
       <ng-template><rb-auth-modal [mode]="mode" [profile]="profile" (closed)="closed.emit()" (completed)="completed.emit($event)" /></ng-template>
     </ion-modal>
   `,
