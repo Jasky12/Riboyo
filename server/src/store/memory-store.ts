@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { seedData } from '../fixtures/seed.js';
 import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
-import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Probe, SeedData } from '../domain/models.ts';
+import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Probe, SeedData, StaffInvitation } from '../domain/models.ts';
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -84,15 +84,29 @@ export class MemoryStore {
     return clone(this.data.users);
   }
 
-  createCompany(input: Pick<Company, 'name' | 'slug'>): Company {
-    const company: Company = { id: this.newId('company'), createdAt: new Date().toISOString(), status: 'active', ...input };
+  createCompany(input: Pick<Company, 'name' | 'slug'> & Partial<Omit<Company, 'id' | 'name' | 'slug' | 'createdAt'>>): Company {
+    const company: Company = { id: this.newId('company'), createdAt: new Date().toISOString(), status: 'active', category: null, rut: null, phone: null, contactEmail: null, address: null, city: null, ...input };
     this.data.companies.push(company);
     return clone(company);
   }
 
-  createBranch(input: Omit<Branch, 'id'>): Branch {
-    const branch: Branch = { id: this.newId('branch'), ...input };
+  updateCompany(companyId: string, patch: Partial<Pick<Company, 'name' | 'category' | 'rut' | 'phone' | 'contactEmail' | 'address' | 'city'>>): Company {
+    const company = this.data.companies.find((item) => item.id === companyId);
+    if (!company) throw new Error('Company not found');
+    Object.assign(company, patch);
+    return clone(company);
+  }
+
+  createBranch(input: Pick<Branch, 'companyId' | 'name' | 'slug' | 'city'> & Partial<Omit<Branch, 'id' | 'companyId' | 'name' | 'slug' | 'city'>>): Branch {
+    const branch: Branch = { id: this.newId('branch'), address: '', capacity: null, status: 'active', currency: 'CLP', timeZone: 'America/Santiago', paymentMethods: [], stations: [], ...input };
     this.data.branches.push(branch);
+    return clone(branch);
+  }
+
+  updateBranch(branchId: string, patch: Partial<Pick<Branch, 'name' | 'city' | 'address' | 'capacity' | 'status' | 'currency' | 'timeZone' | 'paymentMethods' | 'stations'>>): Branch {
+    const branch = this.data.branches.find((item) => item.id === branchId);
+    if (!branch) throw new Error('Branch not found');
+    Object.assign(branch, patch);
     return clone(branch);
   }
 
@@ -107,7 +121,7 @@ export class MemoryStore {
     return clone(user);
   }
 
-  updateUser(userId: string, patch: Partial<Pick<StoredUser, 'displayName' | 'preferredLocale' | 'passwordHash' | 'emailVerifiedAt'>>): StoredUser {
+  updateUser(userId: string, patch: Partial<Pick<StoredUser, 'displayName' | 'preferredLocale' | 'passwordHash' | 'emailVerifiedAt' | 'status'>>): StoredUser {
     const user = this.data.users.find((item) => item.id === userId);
     if (!user) throw new Error('User not found');
     Object.assign(user, patch);
@@ -198,6 +212,33 @@ export class MemoryStore {
     if (!challenge) throw new Error('Recovery challenge not found');
     Object.assign(challenge, patch);
     return clone(challenge);
+  }
+
+  createInvitation(input: Omit<StaffInvitation, 'id'>): StaffInvitation {
+    const invitation: StaffInvitation = { id: this.newId('invite'), ...input };
+    this.data.invitations.push(invitation);
+    return clone(invitation);
+  }
+
+  getInvitation(invitationId: string): StaffInvitation | undefined {
+    const invitation = this.data.invitations.find((item) => item.id === invitationId);
+    return invitation ? clone(invitation) : undefined;
+  }
+
+  getInvitationByTokenHash(tokenHash: string): StaffInvitation | undefined {
+    const invitation = this.data.invitations.find((item) => item.tokenHash === tokenHash);
+    return invitation ? clone(invitation) : undefined;
+  }
+
+  listInvitationsForCompany(companyId: string): StaffInvitation[] {
+    return clone(this.data.invitations.filter((item) => item.companyId === companyId));
+  }
+
+  updateInvitation(invitationId: string, patch: Partial<Pick<StaffInvitation, 'acceptedAt' | 'revokedAt'>>): StaffInvitation {
+    const invitation = this.data.invitations.find((item) => item.id === invitationId);
+    if (!invitation) throw new Error('Invitation not found');
+    Object.assign(invitation, patch);
+    return clone(invitation);
   }
 
   private newId(prefix: string): string {

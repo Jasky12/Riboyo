@@ -6,6 +6,7 @@ export const seedData = {
       name: 'Sucursal Centro',
       slug: 'centro',
       city: 'Santiago',
+      address: '', capacity: null, status: 'active', currency: 'CLP', timeZone: 'America/Santiago', paymentMethods: [], stations: [],
     },
     {
       id: 'branch_002',
@@ -13,6 +14,7 @@ export const seedData = {
       name: 'Sucursal Providencia',
       slug: 'providencia',
       city: 'Santiago',
+      address: '', capacity: null, status: 'active', currency: 'CLP', timeZone: 'America/Santiago', paymentMethods: [], stations: [],
     },
     {
       id: 'branch_003',
@@ -20,6 +22,7 @@ export const seedData = {
       name: 'Sucursal Costera',
       slug: 'costera',
       city: 'Valparaíso',
+      address: '', capacity: null, status: 'active', currency: 'CLP', timeZone: 'America/Santiago', paymentMethods: [], stations: [],
     },
   ],
   probes: [],
@@ -30,6 +33,7 @@ export const seedData = {
       slug: 'riboyo-demo-food-group',
       status: 'active',
       createdAt: '2026-01-10T12:00:00.000Z',
+      category: null, rut: null, phone: null, contactEmail: null, address: null, city: null,
     },
     {
       id: 'company_002',
@@ -37,6 +41,7 @@ export const seedData = {
       slug: 'riboyo-fictional-kitchen',
       status: 'active',
       createdAt: '2026-01-11T12:00:00.000Z',
+      category: null, rut: null, phone: null, contactEmail: null, address: null, city: null,
     },
   ],
   users: [],
@@ -44,4 +49,5 @@ export const seedData = {
   sessions: [],
   recoveryChallenges: [],
   auditEvents: [],
+  invitations: [],
 };

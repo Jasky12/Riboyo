@@ -74,7 +74,7 @@ export class AuthService {
       throw new AppError('ACCOUNT_ALREADY_EXISTS', 409, 'An account with this email already exists');
     }
 
-    const company: Company = this.store.createCompany({ name: companyName, slug: uniqueSlug(companyName, this.store) });
+    const company: Company = this.store.createCompany({ name: companyName, slug: uniqueSlug(companyName, this.store), city });
     const branch: Branch = this.store.createBranch({
       companyId: company.id,
       name: branchName,
@@ -373,7 +373,7 @@ export class AuthService {
 
   private canAccessBranch(context: AuthContext, branchId: string): boolean {
     const branch = this.store.getBranch(branchId);
-    if (!branch) return false;
+    if (!branch || branch.status === 'inactive') return false;
     if (context.roleCodes.includes('super_admin')) return true;
     if (!context.user.companyId || branch.companyId !== context.user.companyId) return false;
     if (context.roleCodes.includes('owner')) return true;

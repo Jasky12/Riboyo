@@ -1,10 +1,12 @@
 import { AuthService } from '../application/auth.service.ts';
+import { OwnerManagementService } from '../application/owner-management.service.ts';
 import express from 'express';
 import type { Express } from 'express';
 import { DemoService } from '../application/demo.service.ts';
 import { errorHandler, notFound } from './error-handler.ts';
 import { createApiRouter } from './routes.ts';
 import { createAuthRouter } from './auth-routes.ts';
+import { createOwnerRouter } from './owner-routes.ts';
 import { requestOriginGuard } from './auth-middleware.ts';
 import { InMemoryDemoRepository } from '../repositories/in-memory-demo.repository.ts';
 import { MemoryStore } from '../store/memory-store.ts';
@@ -16,6 +18,7 @@ export function createApp(): Express {
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
   const authService = new AuthService(store);
+  const ownerService = new OwnerManagementService(authService, store);
   if (allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
@@ -36,6 +39,7 @@ export function createApp(): Express {
   app.use(requestOriginGuard);
   app.use('/api', createApiRouter(service, authService));
   app.use('/api', createAuthRouter(authService));
+  app.use('/api', createOwnerRouter(ownerService));
   app.use(notFound);
   app.use(errorHandler);
 
