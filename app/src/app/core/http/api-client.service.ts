@@ -41,6 +41,12 @@ export interface AdminCompanyOwnerSummary { displayName: string; createdAt: stri
 export interface AdminCompanySummary extends DemoCompany { status: 'active' | 'suspended'; createdAt: string; ownerCount: number; owners: AdminCompanyOwnerSummary[]; branchCount: number; userCount: number; }
 export interface AdminOverview { companies: number; activeCompanies: number; suspendedCompanies: number; users: number; branches: number; recentAudit: Array<{ id: string; actorUserId: string; action: string; companyId: string; createdAt: string }>; }
 
+export type OwnerBranchStatus = 'active' | 'maintenance' | 'inactive';
+export type OwnerStaffRole = 'branch_admin' | 'waiter' | 'kitchen' | 'bar';
+export interface OwnerCompany extends DemoCompany { status: 'active' | 'suspended'; createdAt: string; category: string | null; rut: string | null; phone: string | null; contactEmail: string | null; address: string | null; city: string | null; }
+export interface OwnerBranch extends DemoBranch { address: string; capacity: number | null; status: OwnerBranchStatus; currency: string; timeZone: string; paymentMethods: string[]; stations: Array<{ id?: string; name: string; kind: 'kitchen' | 'bar'; active: boolean }>; }
+export interface OwnerDashboard { company: OwnerCompany; branches: OwnerBranch[]; staff: Array<{ user: AuthUser; assignments: Array<{ id: string; branchId: string; role: OwnerStaffRole }> }>; invitations: Array<{ id: string; email: string; assignments: Array<{ branchId: string; role: OwnerStaffRole }>; createdAt: string; expiresAt: string }>; selectedBranchId: string | null; summary: { activeBranches: number; activeStaff: number; pendingInvitations: number; totalBranches: number }; recentActivity: Array<{ id: string; actorUserId: string; action: string; createdAt: string; companyId: string }>; }
+
 export interface CreateProbeRequest {
   label: string;
   branchId: string;
@@ -192,6 +198,16 @@ export class ApiClientService {
   adminOverview(): Observable<AdminOverview> { return this.http.get<AdminOverview>(`${this.baseUrl}/admin/overview`, { withCredentials: true }).pipe(catchError(this.handleError)); }
   adminCompanies(query = ''): Observable<{ companies: AdminCompanySummary[] }> { return this.http.get<{ companies: AdminCompanySummary[] }>(`${this.baseUrl}/admin/companies`, { params: query ? { q: query } : {}, withCredentials: true }).pipe(catchError(this.handleError)); }
   setCompanyStatus(companyId: string, status: 'active' | 'suspended'): Observable<{ company: AdminCompanySummary }> { return this.http.patch<{ company: AdminCompanySummary }>(`${this.baseUrl}/admin/companies/${companyId}/status`, { status }, { withCredentials: true }).pipe(catchError(this.handleError)); }
+
+  ownerDashboard(branchId?: string): Observable<OwnerDashboard> { return this.http.get<OwnerDashboard>(`${this.baseUrl}/owner/dashboard`, { params: branchId ? { branchId } : {}, withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerCompany(patch: Partial<Pick<OwnerCompany, 'name' | 'category' | 'rut' | 'phone' | 'contactEmail' | 'address' | 'city'>>): Observable<{ company: OwnerCompany }> { return this.http.patch<{ company: OwnerCompany }>(`${this.baseUrl}/owner/company`, patch, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  createOwnerBranch(branch: Partial<OwnerBranch> & Pick<OwnerBranch, 'name' | 'city'>): Observable<{ branch: OwnerBranch }> { return this.http.post<{ branch: OwnerBranch }>(`${this.baseUrl}/owner/branches`, branch, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerBranch(id: string, patch: Partial<OwnerBranch>): Observable<{ branch: OwnerBranch }> { return this.http.patch<{ branch: OwnerBranch }>(`${this.baseUrl}/owner/branches/${id}`, patch, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  createOwnerInvitation(input: { email: string; assignments: Array<{ branchId: string; role: OwnerStaffRole }> }): Observable<{ invitation: OwnerDashboard['invitations'][number] & { token?: string } }> { return this.http.post<{ invitation: OwnerDashboard['invitations'][number] & { token?: string } }>(`${this.baseUrl}/owner/invitations`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  revokeOwnerInvitation(id: string): Observable<void> { return this.http.delete<void>(`${this.baseUrl}/owner/invitations/${id}`, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerStaffAssignments(id: string, assignments: Array<{ branchId: string; role: OwnerStaffRole }>): Observable<unknown> { return this.http.patch(`${this.baseUrl}/owner/staff/${id}/assignments`, { assignments }, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerStaffStatus(id: string, status: 'active' | 'disabled'): Observable<unknown> { return this.http.patch(`${this.baseUrl}/owner/staff/${id}/status`, { status }, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  acceptStaffInvitation(input: { token: string; displayName: string; password: string; preferredLocale: LocaleCode }): Observable<AuthEnvelope> { return this.http.post<AuthEnvelope>(`${this.baseUrl}/owner/invitations/accept`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
 
   private handleError(error: HttpErrorResponse): Observable<never> {
     const payload = error.error?.error;

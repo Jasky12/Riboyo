@@ -5,6 +5,7 @@ import {
   AuthEnvelope,
   AuthProfile,
   LoginRequest,
+  LocaleCode,
   OwnerRegistrationRequest,
   PasswordChangeRequest,
   ProfileUpdateRequest,
@@ -21,7 +22,7 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.profile() !== null);
 
   workspace(profile: AuthProfile): string {
-    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : '/private';
+    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : profile.roles.some(role => role.role === 'owner') ? '/owner' : '/private';
   }
 
   load(): Observable<AuthProfile | null> {
@@ -67,6 +68,10 @@ export class AuthService {
 
   switchBranch(branchId: string): Observable<AuthProfile> {
     return this.api.switchBranch(branchId).pipe(map((envelope) => this.requireProfile(this.applyEnvelope(envelope))));
+  }
+
+  acceptStaffInvitation(input: { token: string; displayName: string; password: string; preferredLocale: LocaleCode }): Observable<AuthProfile> {
+    return this.api.acceptStaffInvitation(input).pipe(map((envelope) => this.requireProfile(this.applyEnvelope(envelope))));
   }
 
   logout(): Observable<void> {

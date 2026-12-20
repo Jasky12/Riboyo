@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, permissionGuard } from './core/auth/auth.guard';
+import { authGuard, ownerGuard, permissionGuard } from './core/auth/auth.guard';
 import { superAdminGuard } from './core/auth/auth.guard';
 const loadProtected = () => import('./core/auth/protected-screen.component').then(m => m.ProtectedScreenComponent);
 
@@ -20,6 +20,8 @@ export const routes: Routes = [
     canActivate: [authGuard],
     title: 'Riboyo · M01',
   },
+  { path: 'owner', loadComponent: () => import('./core/owner/owner-dashboard.component').then(m => m.OwnerDashboardComponent), canActivate: [ownerGuard], title: 'Riboyo · Mi empresa' },
+  { path: 'invite/:token', loadComponent: () => import('./core/owner/invitation-acceptance.component').then(m => m.InvitationAcceptanceComponent), title: 'Riboyo · Invitación' },
   {
     path: 'owner-access',
     loadComponent: loadProtected,
