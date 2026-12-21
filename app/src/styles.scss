@@ -49,6 +49,38 @@ body {
 @tailwind base;
 @tailwind utilities;
 
+body :is(.owner-app, .menu-app) .mobile-drawer {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+body .owner-app section[id] { scroll-margin-top: 84px; }
+
+body :is(button, input, select, textarea) {
+  font-family: var(--ion-font-family);
+}
+
+body {
+  font-family: var(--ion-font-family);
+  color: var(--rb-color-ink);
+
+  :is(.sidebar nav,.mobile-drawer,#sidebar nav) :is(a:not(.brand),button) {
+    font: 500 15px/1.4 var(--ion-font-family);
+    letter-spacing: normal;
+    color: var(--rb-color-ink);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    ion-icon { font-size: 20px; flex: none; }
+    &:disabled { opacity: 1; color: var(--rb-color-muted-text); }
+    &.active { font-weight: 700; background: var(--rb-color-green-soft); }
+    &.bg-forest { font-weight: 700; color: var(--rb-color-muted); }
+  }
+
+  .sidebar .owner-pill { color:var(--rb-color-ink); background:#f9ece6; }
+}
+
 ion-modal.rb-modal {
   --width: min(392px, 100vw - 32px);
   --height: auto;
