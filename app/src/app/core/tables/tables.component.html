@@ -1,0 +1,388 @@
+<ng-template #navigation
+  ><a routerLink="/owner"
+    ><ion-icon name="home-outline"></ion-icon><span>{{ t().overview }}</span></a
+  ><a routerLink="/owner" fragment="company"
+    ><ion-icon name="business-outline"></ion-icon><span>{{ t().company }}</span></a
+  ><a routerLink="/owner" fragment="branches"
+    ><ion-icon name="location-outline"></ion-icon><span>{{ t().branches }}</span></a
+  ><a routerLink="/owner" fragment="team"
+    ><ion-icon name="person-outline"></ion-icon><span>{{ t().staff }}</span></a
+  ><a routerLink="/owner/menu"
+    ><ion-icon name="restaurant-outline"></ion-icon><span>{{ t().menuProducts }}</span></a
+  ><a class="active" routerLink="/owner/tables"
+    ><ion-icon name="qr-code-outline"></ion-icon><span>{{ t().tablesQr }}</span></a
+  ><button disabled>
+    <ion-icon name="bag-handle-outline"></ion-icon><span>{{ t().orders }}</span></button
+  ><button disabled>
+    <ion-icon name="restaurant-outline"></ion-icon><span>{{ t().kitchen }}</span></button
+  ><button disabled>
+    <ion-icon name="bar-chart-outline"></ion-icon><span>{{ t().reports }}</span></button
+  ><button disabled>
+    <ion-icon name="settings-outline"></ion-icon><span>{{ t().settings }}</span>
+  </button></ng-template
+>
+<ng-template #brand
+  ><svg viewBox="0 0 32 32" aria-hidden="true">
+    <path
+      d="M9 21V18.5C6.5 17.8 5 15.6 5 13 5 9.9 7.5 7.5 10.6 7.5c.7 0 1.4.1 2 .4C13.4 6.2 15.1 5 17 5c2.6 0 4.7 2 4.9 4.5 2.9.3 5.1 2.7 5.1 5.6 0 2.5-1.7 4.7-4 5.3V23c0 1.1-.9 2-2 2H11c-1.1 0-2-.9-2-2zM9 21h14"
+    />
+    <circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none" /></svg
+  ><b>Riboyo</b></ng-template
+>
+<div class="tables-app" [attr.inert]="modal() ? '' : null">
+  <aside class="sidebar">
+    <a class="brand" routerLink="/owner"><ng-container *ngTemplateOutlet="brand" /></a>
+    <div class="owner-pill">
+      ♕ {{auth.profile()?.roles?.some(x=>x.role==='owner')?t().owner:t().branchAdmin}}
+    </div>
+    <nav><ng-container *ngTemplateOutlet="navigation" /></nav>
+    <button class="logout" (click)="logout()">{{ t().logout }}</button>
+  </aside>
+  <main>
+    <header>
+      <button class="mob" (click)="mobileNav.set(!mobileNav())">
+        <ion-icon name="menu-outline" /></button
+      ><span class="brand mob"><ng-container *ngTemplateOutlet="brand" /></span>
+      <ng-container *ngTemplateOutlet="branch" />
+      <label
+        ><ion-icon name="globe-outline" /><select
+          [value]="i18n.locale()"
+          (change)="setLocale($any($event.target).value)"
+        >
+          @for (code of i18n.availableLocales(); track code) {
+            <option [value]="code">{{ locales[code] }}</option>
+          }
+        </select></label
+      >
+      <ion-icon class="desk" name="notifications-outline" /><button
+        class="avatar"
+        (click)="profile.set(!profile())"
+      >
+        {{ auth.profile()?.user?.displayName?.slice(0, 2)?.toUpperCase() }}
+      </button>
+      @if (profile()) {
+        <button class="exit" (click)="logout()">{{ t().logout }}</button>
+      }
+    </header>
+    @if (mobileNav()) {
+      <nav class="drawer"><ng-container *ngTemplateOutlet="navigation" /></nav>
+    }
+    <section class="content">
+      <div class="intro">
+        <ion-icon class="desk" name="qr-code-outline" />
+        <div>
+          <h1>{{ l().title }}</h1>
+          <span class="desk">{{ l().hint }}</span>
+        </div>
+      </div>
+      <div class="mob"><ng-container *ngTemplateOutlet="branch" /></div>
+      @if (error() && !modal()) {
+        <p role="alert">{{ error() }}</p>
+      }
+      <div class="kpis">
+        @for (
+          k of [
+            [summary().total, l().total, 'tablet-landscape'],
+            [summary().free, l().free, 'checkmark'],
+            [summary().unassigned, l().unassigned, 'ban'],
+            [summary().assigned, l().assigned, 'people'],
+          ];
+          track $index
+        ) {
+          <article>
+            <ion-icon [name]="k[2] + '-outline'" /><strong>{{ k[0] }}</strong
+            ><span>{{ k[1] }}</span>
+          </article>
+        }
+      </div>
+      <div class="tabs">
+        @for (a of ['plan', 'list', 'qr']; track a) {
+          <button [class.primary]="tab() === a" (click)="tab.set($any(a))">
+            <ion-icon
+              [name]="['tablet-landscape-outline', 'list-outline', 'qr-code-outline'][$index]"
+            /><span class="desk">{{ [l().room, l().list, l().qr][$index] }}</span
+            ><span class="mob">{{ [l().plan, l().list, l().qr][$index] }}</span>
+          </button>
+        }
+      </div>
+      <div class="filters">
+        <label
+          ><ion-icon name="layers-outline" /><select
+            [value]="sectorId()"
+            (change)="sectorId.set($any($event.target).value)"
+          >
+            <option value="">{{ l().all }}</option>
+            @for (s of dashboard()?.sectors; track s.id) {
+              <option [value]="s.id">{{ s.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          ><ion-icon name="search-outline" /><input
+            [placeholder]="l().search"
+            [value]="search()"
+            (input)="search.set($any($event.target).value)"
+        /></label>
+        <button (click)="openSector()" [attr.aria-label]="l().sectors">
+          <ion-icon name="layers-outline" /><span class="desk">{{ l().sectors }}</span>
+        </button>
+        @if (can('create')) {
+          <button
+            class="primary add"
+            [attr.aria-label]="l().newTable"
+            (click)="dashboard()?.sectors?.length ? openTable() : openSector()"
+          >
+            <ion-icon name="add-outline" /><span class="desk">{{ l().newTable }}</span>
+          </button>
+        }
+      </div>
+      <div class="layout">
+        <section class="grid" [class.list]="tab() === 'list'">
+          @for (x of tables(); track x.id) {
+            <article [class]="x.status" [class.selected]="x.id === selected()?.id">
+              <button class="tile" (click)="tab() === 'qr' ? openQr(x) : pick(x)">
+                @if (tab() === 'qr') {
+                  <img [src]="image(x)" alt="QR" />
+                } @else {
+                  <svg viewBox="0 0 76 50" fill="none" stroke="currentColor" stroke-width="1.8">
+                    @if (x.capacity > 4) {
+                      <rect x="17" y="2" width="17" height="46" rx="4" />
+                      <rect x="42" y="2" width="17" height="46" rx="4" />
+                      <rect x="5" y="16" width="66" height="18" rx="4" />
+                    } @else {
+                      <rect x="29" y="2" width="18" height="46" rx="4" />
+                      <rect x="13" y="16" width="50" height="18" rx="4" />
+                    }
+                    <rect
+                      [attr.x]="x.capacity > 4 ? 12 : 21"
+                      y="8"
+                      [attr.width]="x.capacity > 4 ? 52 : 34"
+                      height="34"
+                      [attr.rx]="x.capacity <= 2 || (x.capacity === 4 && $index % 4 === 1) ? 17 : 5"
+                      fill="var(--shade)"
+                    />
+                  </svg>
+                }
+                <strong>{{ x.name }}</strong
+                ><small><ion-icon name="people-outline" /> {{ x.capacity }} {{ t().people }}</small
+                ><b>{{ statusLabel(x.status) }}</b>
+              </button>
+              <button class="mini mob" (click)="openQr(x)" [attr.aria-label]="l().show">
+                <ion-icon name="qr-code-outline" />
+              </button>
+            </article>
+          } @empty {
+            <p>{{ l().empty }}</p>
+          }
+        </section>
+        <aside class="details desk"><ng-container *ngTemplateOutlet="detail" /></aside>
+      </div>
+    </section>
+  </main>
+</div>
+<ng-template #branch
+  ><label class="branch"
+    ><ion-icon name="storefront-outline" /><select
+      [value]="dashboard()?.branch?.id"
+      (change)="setBranch($any($event.target).value)"
+    >
+      @for (b of branches(); track b.id) {
+        <option [value]="b.id">{{ b.name }}</option>
+      }
+    </select></label
+  ></ng-template
+>
+<ng-template #detail>
+  @if (selected(); as x) {
+    <h2>
+      <ion-icon name="tablet-landscape-outline" />{{ x.name }}
+      @if (x.activeVisitId) {
+        <small>{{ l().session }}</small>
+      }
+    </h2>
+    <div class="facts">
+      @for (
+        row of [
+          [l().sector, sector(x), 'storefront'],
+          [t().capacity, x.capacity + ' ' + t().people, 'people'],
+          [t().status, statusLabel(x.status), 'ban'],
+          [l().responsible, user(x), 'person'],
+          [l().start, (visit(x) | date: 'HH:mm') || '—', 'time'],
+        ];
+        track $index
+      ) {
+        <div>
+          <ion-icon [name]="row[2] + '-outline'" />{{ row[0] }}<span>{{ row[1] }}</span>
+        </div>
+      }
+    </div>
+    <button class="preview" (click)="openQr(x)">
+      <img [src]="image(x)" alt="QR" /> QR · {{ qrActive() }}
+    </button>
+    <footer>
+      @if (can('update')) {
+        <button (click)="openTable(x)"><ion-icon name="create-outline" />{{ l().edit }}</button>
+      }
+      <button class="primary" (click)="openQr(x)">{{ l().show }}</button>
+      @if (can('update')) {
+        <button
+          (click)="
+            ask(
+              (x.activeVisitId ? l().end : l().open) + ' · ' + x.name,
+              x.activeVisitId ? 'DELETE' : 'POST',
+              '/' + x.id + '/visits'
+            )
+          "
+        >
+          {{ x.activeVisitId ? l().end : l().open }}
+        </button>
+        @if (x.activeVisitId) {
+          <button (click)="person = x.assignedUserId || ''; modal.set('assign')">
+            {{ l().responsible }}
+          </button>
+        }
+      }
+      @if (can('delete') && !x.activeVisitId) {
+        <button class="danger" (click)="ask(l().remove + ' · ' + x.name, 'DELETE', '/' + x.id)">
+          {{ l().remove }}
+        </button>
+      }
+    </footer>
+  }
+</ng-template>
+@if (modal()) {
+  <div class="overlay" (keydown.escape)="close()">
+    <section
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="l().title"
+      class="modal"
+      tabindex="-1"
+      [class.compact]="modal() === 'confirm'"
+      [class.table-modal]="modal() === 'table'"
+    >
+      <button class="close" (click)="close()" [attr.aria-label]="t().close">×</button>
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      }
+      @switch (modal()) {
+        @case ('detail') {
+          <ng-container *ngTemplateOutlet="detail" />
+        }
+        @case ('confirm') {
+          <rb-table-confirm
+            [title]="question"
+            [cancel]="t().cancel"
+            [confirm]="t().confirm"
+            (dismiss)="close()"
+            (accept)="execute()"
+          />
+        }
+        @case ('sector') {
+          <h2>{{ l().sectors }}</h2>
+          @for (s of dashboard()?.sectors; track s.id) {
+            <div class="row">
+              {{ s.name }}
+              @if (can('update')) {
+                <button (click)="openSector(s.id, s.name)">{{ t().edit }}</button>
+              }
+              @if (can('delete')) {
+                <button
+                  class="danger"
+                  (click)="ask(l().remove + ' · ' + s.name, 'DELETE', '/sectors/' + s.id)"
+                >
+                  {{ l().remove }}
+                </button>
+              }
+            </div>
+          }
+          @if (sectorEdit || can('create')) {
+            <form (ngSubmit)="saveSector()">
+              <label
+                >{{ t().name
+                }}<input required maxlength="80" name="name" [(ngModel)]="sectorForm.name"
+              /></label>
+              <footer>
+                <button type="button" (click)="sectorEdit ? openSector() : close()">
+                  {{ t().cancel }}</button
+                ><button class="primary" [disabled]="!sectorForm.name.trim()">
+                  {{ t().save }}
+                </button>
+              </footer>
+            </form>
+          }
+        }
+        @case ('table') {
+          <form class="table-form" (ngSubmit)="saveTable()">
+            <h2><ion-icon name="tablet-landscape-outline" />{{ selected() ? l().edit : l().newTable }}</h2>
+            <label class="table-name">{{ t().name }}<input required name="name" [placeholder]="l().tableNamePlaceholder" [(ngModel)]="tableForm.name" /></label
+            ><label class="table-sector"
+              >{{ l().sector
+              }}<select name="sector" [(ngModel)]="tableForm.sectorId">
+                @for (s of dashboard()?.sectors ?? []; track s.id) {
+                  <option [value]="s.id">{{ s.name }}</option>
+                }
+              </select></label
+            ><label class="table-capacity"
+              >{{ t().capacity
+              }}<input
+                required
+                min="1"
+                max="99"
+                type="number"
+                name="capacity"
+                [(ngModel)]="tableForm.capacity"
+            /></label>
+            <footer>
+              <button type="button" class="outline" (click)="modal.set(null)">
+                {{ t().cancel }}</button
+              ><button class="primary">{{ selected() ? t().save : l().createTable }}</button>
+            </footer>
+          </form>
+        }
+        @case ('assign') {
+          <h2>{{ l().responsible }}</h2>
+          <select [(ngModel)]="person">
+            <option value="">{{ l().unassigned }}</option>
+            @for (u of dashboard()?.staff; track u.id) {
+              <option [value]="u.id">{{ u.displayName }}</option>
+            }
+          </select>
+          <footer>
+            <button
+              class="primary"
+              (click)="send('PATCH', '/' + selected()?.id, { assignedUserId: person || null })"
+            >
+              {{ t().save }}
+            </button>
+          </footer>
+        }
+        @case ('qr') {
+          @if (selected(); as x) {
+            <h2><ion-icon name="qr-code-outline" /> QR · {{ x.name }}</h2>
+            <p>{{ dashboard()?.branch?.name }} · {{ sector(x) }} · QR {{ qrActive() }}</p>
+            <hr />
+            <b>{{ l().preview }}</b>
+            <div class="paper"><img [src]="card()" [alt]="'Riboyo · '+dashboard()?.company+' · '+dashboard()?.branch?.name+' · '+x.name" /></div>
+            <footer>
+              <button (click)="print(true)">
+                <ion-icon name="download-outline" />{{ l().download }}</button
+              ><button class="primary" (click)="print()">
+                <ion-icon name="print-outline" />{{ l().print }}
+              </button>
+            </footer>
+            @if (can('update')) {
+              <button
+                class="danger rotate"
+                (click)="ask(l().rotate + ' · ' + x.name, 'POST', '/' + x.id + '/qr/revoke')"
+              >
+                <ion-icon name="refresh-outline" />{{ l().rotate }}
+              </button>
+            }
+            <em>{{ l().notice }}</em>
+          }
+        }
+      }
+    </section>
+  </div>
+}
