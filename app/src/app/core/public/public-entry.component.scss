@@ -1,4 +1,5 @@
-:host { display:block; }
+:host { display:block; height:100dvh; }
+ion-content { height:100%; --padding-bottom:env(safe-area-inset-bottom, 0px); }
 ion-content { --background:#F7F4EE; }
 .scene { display:none; }
 .mobile-scene {

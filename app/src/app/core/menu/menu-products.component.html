@@ -4,7 +4,7 @@
   <a (click)="mobileNav.set(false)" routerLink="/owner" fragment="branches"><ion-icon aria-hidden="true" name="location-outline"></ion-icon> <span>{{nav().branches}}</span></a>
   <a (click)="mobileNav.set(false)" routerLink="/owner" fragment="team"><ion-icon aria-hidden="true" name="person-outline"></ion-icon> <span>{{nav().staff}}</span></a>
   @if(auth.profile()?.permissions?.includes('menu:read')){<a (click)="mobileNav.set(false)" class="active" routerLink="/owner/menu"><ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon> <span>{{nav().menuProducts}}</span></a>}
-  <button disabled><ion-icon aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{nav().tablesQr}}</span></button>
+@if(can('read')){  <a (click)="mobileNav.set(false)" routerLink="/owner/tables"><ion-icon aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{nav().tablesQr}}</span></a>}
   <button disabled><ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon> <span>{{nav().orders}}</span></button>
   <button disabled><ion-icon name="restaurant-outline"></ion-icon> {{t().kitchen}}</button>
   <button disabled><ion-icon aria-hidden="true" name="bar-chart-outline"></ion-icon> <span>{{nav().reports}}</span></button>

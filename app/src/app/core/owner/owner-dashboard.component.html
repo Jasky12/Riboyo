@@ -4,7 +4,7 @@
   <a (click)="mobileNav.set(false)" href="#branches"><ion-icon aria-hidden="true" name="location-outline"></ion-icon> <span>{{t().branches}}</span></a>
   <a (click)="mobileNav.set(false)" href="#team"><ion-icon aria-hidden="true" name="person-outline"></ion-icon> <span>{{t().staff}}</span></a>
   @if(auth.profile()?.permissions?.includes('menu:read')){<a (click)="mobileNav.set(false)" routerLink="/owner/menu"><ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon> <span>{{t().menuProducts}}</span></a>}
-  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{t().tablesQr}}</span></button>
+@if(canBranchAction('read')){  <a (click)="mobileNav.set(false)" routerLink="/owner/tables"><ion-icon aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{t().tablesQr}}</span></a>}
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon> <span>{{t().orders}}</span></button>
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon> <span>{{t().kitchen}}</span></button>
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bar-chart-outline"></ion-icon> <span>{{t().reports}}</span></button>
