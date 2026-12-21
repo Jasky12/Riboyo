@@ -1,7 +1,10 @@
+import { IonIcon } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { homeOutline, businessOutline, locationOutline, personOutline, restaurantOutline, qrCodeOutline, bagHandleOutline, barChartOutline, settingsOutline } from 'ionicons/icons';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiClientService, OwnerBranch, OwnerBranchStatus, OwnerDashboard, OwnerStaffRole } from '../http/api-client.service';
 import { AuthService } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
@@ -9,7 +12,7 @@ import { ownerCopy } from './owner-copy';
 
 type Modal = 'company'|'branch'|'invite'|'staff'|'branch-status'|'staff-status'|null;
 const locales={es:'Español',en:'English',fr:'Français',ht:'Kreyòl',pt:'Português',it:'Italiano'} as const;
-@Component({selector:'rb-owner-dashboard',standalone:true,imports:[CommonModule,FormsModule,RouterLink],templateUrl:'./owner-dashboard.component.html',styleUrl:'./owner-dashboard.component.scss',changeDetection:ChangeDetectionStrategy.OnPush})
+@Component({selector:'rb-owner-dashboard',standalone:true,imports:[IonIcon,CommonModule,FormsModule,RouterLink],templateUrl:'./owner-dashboard.component.html',styleUrl:'./owner-dashboard.component.scss',changeDetection:ChangeDetectionStrategy.OnPush})
 export class OwnerDashboardComponent {
   readonly auth=inject(AuthService); readonly i18n=inject(I18nService); private readonly api=inject(ApiClientService); private readonly router=inject(Router);
   readonly dashboard=signal<OwnerDashboard|null>(null); readonly busy=signal(false); readonly loading=signal(true); readonly error=signal(''); readonly notice=signal(''); readonly modal=signal<Modal>(null); readonly search=signal(''); readonly menuOpen=signal(false); readonly profileOpen=signal(false); readonly mobileNav=signal(false);
@@ -17,8 +20,22 @@ export class OwnerDashboardComponent {
   readonly branchForm={id:'',name:'',city:'',address:'',capacity:null as number|null,currency:'CLP',timeZone:'America/Santiago',status:'active' as OwnerBranchStatus,paymentMethods:[] as string[],stations:[] as Array<{id?:string;name:string;kind:'kitchen'|'bar';active:boolean}>};
   readonly inviteForm={email:'',branchId:'',role:'waiter' as OwnerStaffRole}; readonly assignmentForm={userId:'',assignments:[] as Array<{branchId:string;role:OwnerStaffRole}>}; readonly staffStatusTarget=signal<{id:string;name:string;status:'active'|'disabled'}|null>(null); readonly branchStatusTarget=signal<OwnerBranch|null>(null); readonly invitationLink=signal(''); readonly copied=signal(false);
   readonly roles:OwnerStaffRole[]=['branch_admin','waiter','kitchen','bar']; readonly localeNames=locales; readonly t=computed(()=>ownerCopy[this.i18n.locale()]); readonly branches=computed(()=>this.dashboard()?.branches??[]); readonly visibleBranches=computed(()=>{const q=this.search().trim().toLocaleLowerCase();return this.branches().filter(b=>!q||`${b.name} ${b.city} ${b.address}`.toLocaleLowerCase().includes(q));}); readonly selectedBranch=computed(()=>this.dashboard()?.selectedBranchId??'');
-  constructor(){this.load();}
-  load(branchId?:string):void{this.loading.set(true);this.api.ownerDashboard(branchId).subscribe({next:d=>{this.dashboard.set(d);this.loading.set(false);this.error.set('');},error:()=>{this.loading.set(false);this.error.set(this.t().error);}});}
+  private readonly route = inject(ActivatedRoute);
+  ionViewDidEnter(): void {
+    this.mobileNav.set(false);
+    this.scrollToSection();
+  }
+  private scrollToSection(): void {
+    const id = this.route.snapshot.fragment;
+    if (id && ['company','branches','team'].includes(id)) {
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+    }
+  }
+  constructor(){
+    addIcons({ homeOutline, businessOutline, locationOutline, personOutline, restaurantOutline, qrCodeOutline, bagHandleOutline, barChartOutline, settingsOutline });
+    this.load();
+  }
+  load(branchId?:string):void{this.loading.set(true);this.api.ownerDashboard(branchId).subscribe({next:d=>{if (!this.dashboard()) this.scrollToSection();this.dashboard.set(d);this.loading.set(false);this.error.set('');},error:()=>{this.loading.set(false);this.error.set(this.t().error);}});}
   setBranch(id:string):void{const profile=this.auth.profile();if(id&&profile?.activeBranchId!==id){this.auth.switchBranch(id).subscribe({next:()=>this.load(id),error:()=>this.load(id)});}else this.load(id||undefined);}
   openCompany():void{const c=this.dashboard()?.company;if(c)Object.assign(this.companyForm,{name:c.name,category:c.category??'',rut:c.rut??'',phone:c.phone??'',contactEmail:c.contactEmail??'',address:c.address??'',city:c.city??''});this.modal.set('company');}
   saveCompany():void{this.run(this.api.updateOwnerCompany(this.companyForm),()=>{this.notice.set(this.t().companySaved);this.modal.set(null);this.load(this.selectedBranch());});}

@@ -1,8 +1,20 @@
+<ng-template #navigation>
+  <a (click)="mobileNav.set(false)" class="active" href="#overview"><ion-icon aria-hidden="true" name="home-outline"></ion-icon> <span>{{t().overview}}</span></a>
+  <a (click)="mobileNav.set(false)" href="#company"><ion-icon aria-hidden="true" name="business-outline"></ion-icon> <span>{{t().company}}</span></a>
+  <a (click)="mobileNav.set(false)" href="#branches"><ion-icon aria-hidden="true" name="location-outline"></ion-icon> <span>{{t().branches}}</span></a>
+  <a (click)="mobileNav.set(false)" href="#team"><ion-icon aria-hidden="true" name="person-outline"></ion-icon> <span>{{t().staff}}</span></a>
+  <a (click)="mobileNav.set(false)" routerLink="/owner/menu"><ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon> <span>{{t().menuProducts}}</span></a>
+  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{t().tablesQr}}</span></button>
+  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon> <span>{{t().orders}}</span></button>
+  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon> <span>{{t().kitchen}}</span></button>
+  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bar-chart-outline"></ion-icon> <span>{{t().reports}}</span></button>
+  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="settings-outline"></ion-icon> <span>{{t().settings}}</span></button>
+</ng-template>
 <div class="owner-app" [attr.lang]="i18n.locale()">
   <aside class="sidebar">
     <a class="brand" routerLink="/owner" aria-label="Riboyo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 21V18.5C6.5 17.8 5 15.6 5 13 5 9.9 7.5 7.5 10.6 7.5c.7 0 1.4.1 2 .4C13.4 6.2 15.1 5 17 5c2.6 0 4.7 2 4.9 4.5 2.9.3 5.1 2.7 5.1 5.6 0 2.5-1.7 4.7-4 5.3V23c0 1.1-.9 2-2 2H11c-1.1 0-2-.9-2-2zM9 21h14"/><circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none"/></svg><b>Riboyo</b></a>
     <div class="owner-pill"><span>♕</span>{{t().owner}}</div>
-    <nav aria-label="{{t().title}}"><a class="active" href="#overview" (click)="$event.preventDefault()">⌂ <span>{{t().overview}}</span></a><a href="#company">▤ <span>{{t().company}}</span></a><a href="#branches">♧ <span>{{t().branches}}</span></a><a href="#team">♙ <span>{{t().staff}}</span></a><button disabled title="{{t().coming}}">⚒ <span>{{t().menuProducts}}</span></button><button disabled title="{{t().coming}}">⊞ <span>{{t().tablesQr}}</span></button><button disabled title="{{t().coming}}">♨ <span>{{t().orders}}</span></button><button disabled title="{{t().coming}}">♧ <span>{{t().reports}}</span></button><button disabled title="{{t().coming}}">⚙ <span>{{t().settings}}</span></button></nav>
+    <nav aria-label="{{t().title}}"><ng-container *ngTemplateOutlet="navigation"></ng-container></nav>
     <div class="sidebar-foot"><small>M03 · Owner</small><button type="button" (click)="logout()">↪ {{t().logout}}</button></div>
   </aside>
   <main id="overview" class="main-area">
@@ -12,7 +24,7 @@
       <button class="avatar" (click)="profileOpen.set(!profileOpen())" aria-label="{{auth.profile()?.user?.displayName}}">{{initials(auth.profile()?.user?.displayName??'Owner')}}</button>
       @if(profileOpen()){<div class="profile-menu"><strong>{{auth.profile()?.user?.displayName}}</strong><span>{{auth.profile()?.user?.email}}</span><button (click)="logout()">{{t().logout}}</button></div>}
     </div></header>
-    @if(mobileNav()){<div class="mobile-drawer-backdrop" (click)="mobileNav.set(false)"><nav class="mobile-drawer" (click)="$event.stopPropagation()"><a class="brand"><svg viewBox="0 0 32 32"><path d="M9 21V18.5C6.5 17.8 5 15.6 5 13 5 9.9 7.5 7.5 10.6 7.5c.7 0 1.4.1 2 .4C13.4 6.2 15.1 5 17 5c2.6 0 4.7 2 4.9 4.5 2.9.3 5.1 2.7 5.1 5.6 0 2.5-1.7 4.7-4 5.3V23c0 1.1-.9 2-2 2H11c-1.1 0-2-.9-2-2zM9 21h14"/></svg><b>Riboyo</b></a><a href="#company" (click)="mobileNav.set(false)">{{t().company}}</a><a href="#branches" (click)="mobileNav.set(false)">{{t().branches}}</a><a href="#team" (click)="mobileNav.set(false)">{{t().staff}}</a><button disabled>{{t().menuProducts}}</button><button disabled>{{t().tablesQr}}</button><button (click)="logout()">{{t().logout}}</button></nav></div>}
+    @if(mobileNav()){<div class="mobile-drawer-backdrop" (click)="mobileNav.set(false)"><nav class="mobile-drawer" (click)="$event.stopPropagation()"><a class="brand"><svg viewBox="0 0 32 32"><path d="M9 21V18.5C6.5 17.8 5 15.6 5 13 5 9.9 7.5 7.5 10.6 7.5c.7 0 1.4.1 2 .4C13.4 6.2 15.1 5 17 5c2.6 0 4.7 2 4.9 4.5 2.9.3 5.1 2.7 5.1 5.6 0 2.5-1.7 4.7-4 5.3V23c0 1.1-.9 2-2 2H11c-1.1 0-2-.9-2-2zM9 21h14"/></svg><b>Riboyo</b></a><ng-container *ngTemplateOutlet="navigation"></ng-container><button (click)="logout()">{{t().logout}}</button></nav></div>}
     <div class="content">
       @if(error()){<p class="alert error" role="alert">{{error()}}</p>} @if(notice()){<p class="alert success" role="status">{{notice()}}<button (click)="notice.set('')">×</button></p>}
       @if(loading()){<section class="loading-card" aria-live="polite">{{t().loading}}</section>} @else if(dashboard();as d){
