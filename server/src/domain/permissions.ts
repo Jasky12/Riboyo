@@ -1,4 +1,4 @@
-import type { PermissionCode, RoleCode } from './auth-models.ts';
+import { PORTAL_ACTIONS, type PermissionCode, type PortalAction, type RoleAssignment, type RoleCode } from './auth-models.ts';
 
 const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
   super_admin: [
@@ -36,6 +36,7 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'session:change_password',
     'branch:read',
     'branch:switch',
+    'company:read',
     'users:read',
     'menu:read',
   ],
@@ -64,4 +65,17 @@ export function isBranchScopedRole(role: RoleCode): boolean {
 
 export function isRoleCode(value: unknown): value is RoleCode {
   return typeof value === 'string' && (['super_admin', 'owner', 'branch_admin', 'waiter', 'kitchen', 'bar'] as string[]).includes(value);
+}
+
+export function defaultPortalActions(role: RoleCode): PortalAction[] {
+  if (role === 'owner' || role === 'super_admin' || role === 'branch_admin') return [...PORTAL_ACTIONS];
+  return ['read'];
+}
+
+export function portalActionsForAssignment(assignment: Pick<RoleAssignment, 'role' | 'actions'>): PortalAction[] {
+  const fallback = defaultPortalActions(assignment.role);
+  if (!assignment.actions?.length) return fallback;
+  const allowed = new Set<PortalAction>(PORTAL_ACTIONS);
+  const actions = [...new Set(assignment.actions)].filter((action): action is PortalAction => allowed.has(action));
+  return actions.length ? actions : fallback;
 }

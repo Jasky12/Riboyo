@@ -7,13 +7,14 @@ import {
   type AuthSession,
   type LocaleCode,
   type PermissionCode,
+  type PortalAction,
   type PublicUser,
   type RecoveryChallenge,
   type RoleAssignment,
   type RoleCode,
   type StoredUser,
 } from '../domain/auth-models.ts';
-import { isBranchScopedRole, isRoleCode, permissionsForRoles } from '../domain/permissions.ts';
+import { isBranchScopedRole, isRoleCode, permissionsForRoles, portalActionsForAssignment } from '../domain/permissions.ts';
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import type { Branch, Company } from '../domain/models.ts';
 import { hashPassword, validatePassword, verifyPassword } from '../security/password.ts';
@@ -41,6 +42,7 @@ export interface AuthContext {
   roles: RoleAssignment[];
   roleCodes: RoleCode[];
   permissions: PermissionCode[];
+  branchPermissions: Record<string, PortalAction[]>;
 }
 
 export interface AdminCompanySummary extends Company {
@@ -344,31 +346,45 @@ export class AuthService {
     const roles = this.store.getRoleAssignmentsForUser(user.id);
     const roleCodes = roles.map((item) => item.role);
     const permissions = permissionsForRoles(roleCodes);
-    if (session.activeBranchId && !this.canAccessBranch({ user, session, roles, roleCodes, permissions }, session.activeBranchId)) {
+    const branchPermissions = this.branchPermissionsForRoles(roleCodes, roles);
+    if (session.activeBranchId && !this.canAccessBranch({ user, session, roles, roleCodes, permissions, branchPermissions }, session.activeBranchId)) {
       const updatedSession = this.store.updateSession(session.id, { activeBranchId: null, lastSeenAt: new Date().toISOString() });
-      return { user, session: updatedSession, roles, roleCodes, permissions };
+      return { user, session: updatedSession, roles, roleCodes, permissions, branchPermissions };
     }
     const updatedSession = this.store.updateSession(session.id, { lastSeenAt: new Date().toISOString() });
-    return { user, session: updatedSession, roles, roleCodes, permissions };
+    return { user, session: updatedSession, roles, roleCodes, permissions, branchPermissions };
   }
 
   private profileFromContext(context: AuthContext): AuthProfile {
-    const branches = this.visibleBranches(context);
+    const branches = this.branchesForContext(context);
     return {
       user: toPublicUser(context.user),
       roles: context.roles,
       permissions: context.permissions,
       branches,
       activeBranchId: context.session.activeBranchId,
+      branchPermissions: context.branchPermissions,
     };
   }
 
-  private visibleBranches(context: AuthContext): Branch[] {
+  branchesForContext(context: AuthContext): Branch[] {
     if (context.roleCodes.includes('super_admin')) return this.store.getState().branches;
     if (!context.user.companyId) return [];
     if (context.roleCodes.includes('owner')) return this.store.getBranchesForCompany(context.user.companyId);
     const branchIds = new Set(context.roles.filter((item) => item.branchId).map((item) => item.branchId as string));
     return this.store.getBranchesForCompany(context.user.companyId).filter((branch) => branchIds.has(branch.id));
+  }
+
+  /** Returns whether a caller can perform an action on the requested branch. */
+  canPerformBranchAction(context: AuthContext, branchId: string, action: PortalAction): boolean {
+    if (context.roleCodes.includes('super_admin') || context.roleCodes.includes('owner')) return this.canAccessBranch(context, branchId);
+    return this.canAccessBranch(context, branchId) && Boolean(context.branchPermissions[branchId]?.includes(action));
+  }
+
+  requireBranchAction(context: AuthContext, branchId: string, action: PortalAction): void {
+    if (!this.canPerformBranchAction(context, branchId, action)) {
+      throw new AppError('AUTH_FORBIDDEN', 403, `The account is not authorized to ${action} on this branch`);
+    }
   }
 
   private canAccessBranch(context: AuthContext, branchId: string): boolean {
@@ -385,7 +401,10 @@ export class AuthService {
   }
 
   private canSeeUser(context: AuthContext, target: StoredUser): boolean {
-    return this.canAccessCompany(context, target.companyId);
+    if (!this.canAccessCompany(context, target.companyId)) return false;
+    if (context.roleCodes.includes('super_admin') || context.roleCodes.includes('owner')) return true;
+    const visibleBranchIds = new Set(context.roles.filter((assignment) => assignment.branchId).map((assignment) => assignment.branchId as string));
+    return this.store.getRoleAssignmentsForUser(target.id).some((assignment) => assignment.branchId && visibleBranchIds.has(assignment.branchId));
   }
 
   private requirePermission(context: AuthContext, permission: PermissionCode): void {
@@ -396,6 +415,10 @@ export class AuthService {
 
   private defaultBranchForUser(user: StoredUser): string | null {
     if (!user.companyId) return null;
+    const assignments = this.store.getRoleAssignmentsForUser(user.id).filter((assignment) => assignment.branchId);
+    if (!assignments.some((assignment) => assignment.role === 'owner' || assignment.role === 'super_admin')) {
+      return assignments[0]?.branchId ?? null;
+    }
     return this.store.getBranchesForCompany(user.companyId)[0]?.id ?? null;
   }
 
@@ -413,7 +436,18 @@ export class AuthService {
     });
     const roles = this.store.getRoleAssignmentsForUser(user.id);
     const roleCodes = roles.map((item) => item.role);
-    return { token, context: { user, session, roles, roleCodes, permissions: permissionsForRoles(roleCodes) } };
+    return { token, context: { user, session, roles, roleCodes, permissions: permissionsForRoles(roleCodes), branchPermissions: this.branchPermissionsForRoles(roleCodes, roles) } };
+  }
+
+  private branchPermissionsForRoles(roleCodes: RoleCode[], roles: RoleAssignment[]): Record<string, PortalAction[]> {
+    if (roleCodes.includes('super_admin') || roleCodes.includes('owner')) return { '*': ['read', 'create', 'update', 'delete'] };
+    const output: Record<string, PortalAction[]> = {};
+    for (const assignment of roles) {
+      if (!assignment.branchId) continue;
+      const actions = portalActionsForAssignment(assignment);
+      output[assignment.branchId] = [...new Set([...(output[assignment.branchId] ?? []), ...actions])];
+    }
+    return output;
   }
 
   private assertLoginRate(key: string): void {

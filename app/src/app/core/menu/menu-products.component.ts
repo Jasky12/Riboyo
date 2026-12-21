@@ -45,6 +45,7 @@ export class MenuProductsComponent {
   readonly localeNames = menuLocales;
   readonly t = computed(() => menuCopy[this.i18n.locale()]);
   readonly nav = computed(() => ownerCopy[this.i18n.locale()]);
+  readonly portalRole = computed(() => this.auth.profile()?.roles.some(role => role.role === 'owner') ? this.nav().owner : this.nav().branchAdmin);
   readonly categories = computed(() => this.catalog()?.categories ?? []);
   readonly products = computed(() => this.catalog()?.products ?? []);
   readonly menus = computed(() => this.catalog()?.menus ?? []);
@@ -166,6 +167,13 @@ export class MenuProductsComponent {
   })[this.i18n.locale()]);
   allergensLabel(product: OwnerProduct): string {
     return product.allergens.length ? product.allergens.map((value) => value.charAt(0).toUpperCase() + value.slice(1)).join(', ') : '—';
+  }
+
+  can(action: 'read' | 'create' | 'update' | 'delete'): boolean {
+    const profile = this.auth.profile();
+    if (profile?.roles.some((role) => role.role === 'owner')) return true;
+    const branchId = this.selectedBranchId() || profile?.activeBranchId || this.catalog()?.branch.id || '';
+    return Boolean(profile?.branchPermissions?.[branchId]?.includes(action));
   }
 
   openProduct(product?: OwnerProduct): void {

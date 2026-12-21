@@ -20,6 +20,10 @@ export const PERMISSION_CODES = [
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
+/** Actions that may be granted on a specific branch of the shared portal. */
+export const PORTAL_ACTIONS = ['read', 'create', 'update', 'delete'] as const;
+export type PortalAction = (typeof PORTAL_ACTIONS)[number];
+
 export type AccountStatus = 'active' | 'disabled';
 
 export interface StoredUser {
@@ -41,6 +45,8 @@ export interface RoleAssignment {
   companyId: string | null;
   branchId: string | null;
   role: RoleCode;
+  /** Optional for backwards compatibility with records created before M03-portal. */
+  actions?: PortalAction[];
   createdAt: string;
 }
 
@@ -81,4 +87,6 @@ export interface AuthProfile {
   permissions: PermissionCode[];
   branches: import('./models.ts').Branch[];
   activeBranchId: string | null;
+  /** Effective branch-scoped actions for the shared Owner/branch-admin portal. */
+  branchPermissions: Record<string, PortalAction[]>;
 }

@@ -32,6 +32,7 @@ export class MenuManagementService {
   catalog(sessionToken: string | undefined, requestedBranchId?: string): MenuCatalog {
     const context = this.menuContext(sessionToken, false);
     const branch = this.resolveBranch(context, requestedBranchId);
+    this.auth.requireBranchAction(context, branch.id, 'read');
     return {
       branch,
       menus: this.store.listMenusForBranch(context.user.companyId as string, branch.id),
@@ -45,6 +46,7 @@ export class MenuManagementService {
     assertRecord(input);
     this.assertAllowed(input, new Set(['branchId', 'name', 'description', 'published']));
     const branch = this.resolveBranch(context, this.optionalId(input['branchId']));
+    this.auth.requireBranchAction(context, branch.id, 'create');
     const menu = this.store.createMenu({
       companyId: context.user.companyId as string,
       branchId: branch.id,
@@ -59,6 +61,7 @@ export class MenuManagementService {
   updateMenu(sessionToken: string | undefined, menuId: string, input: unknown): Menu {
     const context = this.menuContext(sessionToken);
     const menu = this.requireMenu(context, menuId);
+    this.auth.requireBranchAction(context, menu.branchId, 'update');
     assertRecord(input);
     this.assertAllowed(input, new Set(['name', 'description', 'published']));
     const patch: Partial<Pick<Menu, 'name' | 'description' | 'published'>> = {};
@@ -73,6 +76,7 @@ export class MenuManagementService {
   deleteMenu(sessionToken: string | undefined, menuId: string): void {
     const context = this.menuContext(sessionToken);
     const menu = this.requireMenu(context, menuId);
+    this.auth.requireBranchAction(context, menu.branchId, 'delete');
     this.store.deleteMenu(menu.id);
     this.audit(context, menu.companyId, 'menu.deleted');
   }
@@ -82,6 +86,7 @@ export class MenuManagementService {
     assertRecord(input);
     this.assertAllowed(input, new Set(['branchId', 'name', 'icon', 'sortOrder', 'visible']));
     const branch = this.resolveBranch(context, this.optionalId(input['branchId']));
+    this.auth.requireBranchAction(context, branch.id, 'create');
     const name = requiredText(input['name'], 'name', 80);
     const category = this.store.createCategory({
       companyId: context.user.companyId as string,
@@ -99,6 +104,7 @@ export class MenuManagementService {
   updateCategory(sessionToken: string | undefined, categoryId: string, input: unknown): MenuCategory {
     const context = this.menuContext(sessionToken);
     const category = this.requireCategory(context, categoryId);
+    this.auth.requireBranchAction(context, category.branchId, 'update');
     assertRecord(input);
     this.assertAllowed(input, new Set(['name', 'icon', 'sortOrder', 'visible']));
     const patch: Partial<Pick<MenuCategory, 'name' | 'icon' | 'sortOrder' | 'visible'>> = {};
@@ -114,6 +120,7 @@ export class MenuManagementService {
   deleteCategory(sessionToken: string | undefined, categoryId: string): void {
     const context = this.menuContext(sessionToken);
     const category = this.requireCategory(context, categoryId);
+    this.auth.requireBranchAction(context, category.branchId, 'delete');
     if (this.store.listProductsForBranch(category.companyId, category.branchId).some((product) => product.categoryId === category.id)) {
       throw new AppError('CATEGORY_IN_USE', 409, 'The category still has products assigned');
     }
@@ -126,6 +133,7 @@ export class MenuManagementService {
     assertRecord(input);
     this.assertAllowed(input, new Set(['branchId', 'categoryId', 'name', 'description', 'price', 'imageUrl', 'translations', 'allergens', 'availableDays', 'available', 'station', 'modifiers', 'published']));
     const branch = this.resolveBranch(context, this.optionalId(input['branchId']));
+    this.auth.requireBranchAction(context, branch.id, 'create');
     const category = this.requireCategoryForBranch(context, requiredText(input['categoryId'], 'categoryId', 120), branch.id);
     const product = this.store.createProduct({
       companyId: context.user.companyId as string,
@@ -151,6 +159,7 @@ export class MenuManagementService {
   updateProduct(sessionToken: string | undefined, productId: string, input: unknown): MenuProduct {
     const context = this.menuContext(sessionToken);
     const product = this.requireProduct(context, productId);
+    this.auth.requireBranchAction(context, product.branchId, 'update');
     assertRecord(input);
     this.assertAllowed(input, new Set(['categoryId', 'name', 'description', 'price', 'imageUrl', 'translations', 'allergens', 'availableDays', 'available', 'station', 'modifiers', 'published']));
     const patch: Partial<Omit<MenuProduct, 'id' | 'companyId' | 'branchId' | 'createdAt' | 'updatedAt'>> = {};
@@ -175,6 +184,7 @@ export class MenuManagementService {
   deleteProduct(sessionToken: string | undefined, productId: string): void {
     const context = this.menuContext(sessionToken);
     const product = this.requireProduct(context, productId);
+    this.auth.requireBranchAction(context, product.branchId, 'delete');
     this.store.deleteProduct(product.id);
     this.audit(context, product.companyId, 'product.deleted');
   }
@@ -191,8 +201,9 @@ export class MenuManagementService {
 
   private menuContext(sessionToken: string | undefined, manage = true): AuthContext {
     const context = this.auth.requireContext(sessionToken);
-    if (!context.roleCodes.includes('owner') || context.roleCodes.includes('super_admin') || !context.user.companyId || !context.permissions.includes('menu:read') || (manage && !context.permissions.includes('menu:manage'))) {
-      throw new AppError('AUTH_FORBIDDEN', 403, 'Owner menu access is required');
+    const portalRole = context.roleCodes.includes('owner') || context.roleCodes.includes('branch_admin');
+    if (!portalRole || context.roleCodes.includes('super_admin') || !context.user.companyId || !context.permissions.includes('menu:read') || (manage && context.roleCodes.includes('owner') && !context.permissions.includes('menu:manage'))) {
+      throw new AppError('AUTH_FORBIDDEN', 403, 'Company menu access is required');
     }
     return context;
   }

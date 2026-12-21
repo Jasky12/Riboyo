@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AuthService } from './auth.service.ts';
 import { AppError } from '../domain/errors.ts';
-import type { AuthProfile, PublicUser } from '../domain/auth-models.ts';
+import { PORTAL_ACTIONS, type AuthProfile, type PortalAction, type PublicUser } from '../domain/auth-models.ts';
+import { defaultPortalActions, portalActionsForAssignment } from '../domain/permissions.ts';
 import type { AdminAuditEvent, Branch, BranchStatus, Company, CurrencyCode, PaymentMethodCode, PreparationStation, StaffInvitation } from '../domain/models.ts';
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import { hashPassword, validatePassword } from '../security/password.ts';
@@ -14,13 +15,13 @@ type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
 export interface OwnerStaffSummary {
   user: PublicUser;
-  assignments: Array<{ id: string; branchId: string; role: AssignableRole }>;
+  assignments: Array<{ id: string; branchId: string; role: AssignableRole; actions: PortalAction[] }>;
 }
 
 export interface OwnerInvitationSummary {
   id: string;
   email: string;
-  assignments: Array<{ branchId: string; role: AssignableRole }>;
+  assignments: Array<{ branchId: string; role: AssignableRole; actions: PortalAction[] }>;
   createdAt: string;
   expiresAt: string;
 }
@@ -43,15 +44,20 @@ export class OwnerManagementService {
   constructor(auth: AuthService, store: MemoryStore) { this.auth = auth; this.store = store; }
 
   dashboard(sessionToken: string | undefined, requestedBranchId?: string): OwnerDashboard {
-    const context = this.ownerContext(sessionToken);
+    const context = this.portalContext(sessionToken);
     const companyId = context.user.companyId as string;
     const company = this.store.getCompany(companyId);
     if (!company) throw new AppError('RESOURCE_NOT_FOUND', 404, 'The company was not found');
-    const branches = this.store.getBranchesForCompany(companyId);
+    const branches = this.auth.branchesForContext(context);
+    const visibleBranchIds = new Set(branches.map((branch) => branch.id));
     const selectedBranchId = requestedBranchId || null;
     if (selectedBranchId && !branches.some((branch) => branch.id === selectedBranchId)) this.notFound();
-    const staff = this.staffForCompany(companyId).filter((item) => !selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId));
-    const invitations = this.pendingInvitations(companyId).filter((item) => !selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId));
+    const staff = this.staffForCompany(companyId)
+      .map((item) => ({ ...item, assignments: item.assignments.filter((assignment) => visibleBranchIds.has(assignment.branchId)) }))
+      .filter((item) => item.assignments.length > 0 && (!selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId)));
+    const invitations = this.pendingInvitations(companyId)
+      .map((item) => ({ ...item, assignments: item.assignments.filter((assignment) => visibleBranchIds.has(assignment.branchId)) }))
+      .filter((item) => item.assignments.length > 0 && (!selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId)));
     const activeBranches = branches.filter((branch) => branch.status === 'active').length;
     const activeStaff = staff.filter((item) => item.user.status === 'active').length;
     return {
@@ -174,7 +180,7 @@ export class OwnerManagementService {
     validatePassword(password);
     const preferredLocale = readLocale(input['preferredLocale']);
     const user = this.store.createUser({ email, displayName, companyId: invitation.companyId, status: 'active', preferredLocale, emailVerifiedAt: new Date().toISOString(), passwordHash: hashPassword(password) });
-    for (const assignment of invitation.assignments) this.store.createRoleAssignment({ userId: user.id, companyId: invitation.companyId, branchId: assignment.branchId, role: assignment.role });
+    for (const assignment of invitation.assignments) this.store.createRoleAssignment({ userId: user.id, companyId: invitation.companyId, branchId: assignment.branchId, role: assignment.role, actions: assignment.actions });
     this.store.updateInvitation(invitation.id, { acceptedAt: new Date().toISOString() });
     return this.auth.login({ email, password });
   }
@@ -190,7 +196,7 @@ export class OwnerManagementService {
     const assignments = this.readAssignments(input['assignments'], companyId);
     const existing = this.store.getRoleAssignmentsForUser(targetUserId).filter((item) => item.companyId === companyId);
     for (const assignment of existing) this.store.deleteRoleAssignment(assignment.id);
-    for (const assignment of assignments) this.store.createRoleAssignment({ userId: targetUserId, companyId, branchId: assignment.branchId, role: assignment.role });
+    for (const assignment of assignments) this.store.createRoleAssignment({ userId: targetUserId, companyId, branchId: assignment.branchId, role: assignment.role, actions: assignment.actions });
     this.audit(context.user.id, companyId, 'staff.access_updated');
     return this.staffForCompany(companyId).find((item) => item.user.id === targetUserId) ?? { user: toPublicUser(target), assignments: [] };
   }
@@ -219,12 +225,21 @@ export class OwnerManagementService {
     return context;
   }
 
+  private portalContext(sessionToken: string | undefined) {
+    const context = this.auth.requireContext(sessionToken);
+    const allowedRole = context.roleCodes.includes('owner') || context.roleCodes.includes('branch_admin');
+    if (!allowedRole || context.roleCodes.includes('super_admin') || !context.user.companyId || !context.permissions.includes('company:read')) {
+      throw new AppError('AUTH_FORBIDDEN', 403, 'Company portal access is required');
+    }
+    return context;
+  }
+
   private staffForCompany(companyId: string): OwnerStaffSummary[] {
     return this.store.listUsers()
       .filter((user) => user.companyId === companyId && !this.store.getRoleAssignmentsForUser(user.id).some((assignment) => assignment.role === 'owner' || assignment.role === 'super_admin'))
       .map((user) => ({
         user: toPublicUser(user),
-        assignments: this.store.getRoleAssignmentsForUser(user.id).filter((item) => item.companyId === companyId && item.branchId && ASSIGNABLE_ROLES.includes(item.role as AssignableRole)).map((item) => ({ id: item.id, branchId: item.branchId as string, role: item.role as AssignableRole })),
+        assignments: this.store.getRoleAssignmentsForUser(user.id).filter((item) => item.companyId === companyId && item.branchId && ASSIGNABLE_ROLES.includes(item.role as AssignableRole)).map((item) => ({ id: item.id, branchId: item.branchId as string, role: item.role as AssignableRole, actions: portalActionsForAssignment(item) })),
       }));
   }
 
@@ -234,7 +249,7 @@ export class OwnerManagementService {
       .map(toInvitationSummary);
   }
 
-  private readAssignments(value: unknown, companyId: string): Array<{ branchId: string; role: AssignableRole }> {
+  private readAssignments(value: unknown, companyId: string): Array<{ branchId: string; role: AssignableRole; actions: PortalAction[] }> {
     if (!Array.isArray(value) || value.length > 24) throw new AppError('INVALID_FIELD', 400, 'assignments must be an array', { field: 'assignments' });
     const seen = new Set<string>();
     return value.map((entry) => {
@@ -243,11 +258,27 @@ export class OwnerManagementService {
       const role = requiredText(entry['role'], 'role', 40) as AssignableRole;
       if (!ASSIGNABLE_ROLES.includes(role)) throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'This role cannot be assigned by an Owner');
       this.requireBranch(companyId, branchId, true);
+      const rawActions = entry['actions'];
+      const actions = rawActions === undefined ? defaultPortalActions(role) : this.readPortalActions(rawActions, role);
       const key = `${branchId}|${role}`;
       if (seen.has(key)) throw new AppError('INVALID_FIELD', 400, 'Duplicate role assignment', { field: 'assignments' });
       seen.add(key);
-      return { branchId, role };
+      return { branchId, role, actions };
     });
+  }
+
+  private readPortalActions(value: unknown, role: AssignableRole): PortalAction[] {
+    if (!Array.isArray(value) || !value.length || value.some((item) => typeof item !== 'string' || !PORTAL_ACTIONS.includes(item as PortalAction))) {
+      throw new AppError('INVALID_FIELD', 400, 'actions must contain one or more valid portal actions', { field: 'assignments.actions' });
+    }
+    const actions = [...new Set(value as PortalAction[])];
+    if (role !== 'branch_admin' && actions.some((action) => action !== 'read')) {
+      throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'Only branch managers can receive write actions');
+    }
+    if (actions.some((action) => action !== 'read') && !actions.includes('read')) {
+      throw new AppError('INVALID_FIELD', 400, 'Write actions require read access', { field: 'assignments.actions' });
+    }
+    return actions;
   }
 
   private requireBranch(companyId: string, branchId: string, requireActive = false): Branch {
@@ -317,7 +348,13 @@ function readStations(value: unknown): PreparationStation[] {
 }
 
 function toInvitationSummary(invitation: StaffInvitation): OwnerInvitationSummary {
-  return { id: invitation.id, email: invitation.email, assignments: invitation.assignments, createdAt: invitation.createdAt, expiresAt: invitation.expiresAt };
+  return {
+    id: invitation.id,
+    email: invitation.email,
+    assignments: invitation.assignments.map((assignment) => ({ ...assignment, actions: assignment.actions?.length ? assignment.actions : defaultPortalActions(assignment.role) })),
+    createdAt: invitation.createdAt,
+    expiresAt: invitation.expiresAt,
+  };
 }
 
 function toPublicUser(user: import('../domain/auth-models.ts').StoredUser): PublicUser {

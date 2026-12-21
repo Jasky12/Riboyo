@@ -1,4 +1,4 @@
-import type { AuthSession, LocaleCode, RecoveryChallenge, RoleAssignment, StoredUser } from './auth-models.ts';
+import type { AuthSession, LocaleCode, PortalAction, RecoveryChallenge, RoleAssignment, StoredUser } from './auth-models.ts';
 
 export interface Company {
   id: string;
@@ -46,7 +46,7 @@ export interface StaffInvitation {
   companyId: string;
   email: string;
   tokenHash: string;
-  assignments: Array<{ branchId: string; role: 'branch_admin' | 'waiter' | 'kitchen' | 'bar' }>;
+  assignments: Array<{ branchId: string; role: 'branch_admin' | 'waiter' | 'kitchen' | 'bar'; actions?: PortalAction[] }>;
   createdAt: string;
   expiresAt: string;
   acceptedAt: string | null;
