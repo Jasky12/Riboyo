@@ -48,6 +48,10 @@ export interface OwnerCompany extends DemoCompany { status: 'active' | 'suspende
 export interface OwnerBranch extends DemoBranch { address: string; capacity: number | null; status: OwnerBranchStatus; currency: string; timeZone: string; paymentMethods: string[]; stations: Array<{ id?: string; name: string; kind: 'kitchen' | 'bar'; active: boolean }>; }
 export interface OwnerAssignment { id?: string; branchId: string; role: OwnerStaffRole; actions: PortalAction[]; }
 export interface OwnerDashboard { company: OwnerCompany; branches: OwnerBranch[]; staff: Array<{ user: AuthUser; assignments: OwnerAssignment[] }>; invitations: Array<{ id: string; email: string; assignments: Array<Omit<OwnerAssignment, 'id'>>; createdAt: string; expiresAt: string }>; selectedBranchId: string | null; summary: { activeBranches: number; activeStaff: number; pendingInvitations: number; totalBranches: number }; recentActivity: Array<{ id: string; actorUserId: string; action: string; createdAt: string; companyId: string }>; }
+export type TableStatus = 'free'|'occupied_unassigned'|'occupied_assigned';
+export interface DiningSector { id:string; companyId:string; branchId:string; name:string; createdAt:string; }
+export interface DiningTable { id:string; companyId:string; branchId:string; sectorId:string; name:string; capacity:number; status:TableStatus; qrToken:string; qrRevokedAt:string|null; activeVisitId:string|null; assignedUserId:string|null; }
+export interface TableDashboard { company:string;staff:{id:string;displayName:string}[]; branch:OwnerBranch; sectors:DiningSector[]; tables:DiningTable[]; visits:Array<{id:string;tableId:string;startedAt:string;expiresAt:string;endedAt:string|null}>; summary:{total:number;free:number;unassigned:number;assigned:number}; }
 
 export interface OwnerMenu { id: string; companyId: string; branchId: string; name: string; description: string | null; published: boolean; createdAt: string; updatedAt: string; }
 export interface OwnerCategory { id: string; companyId: string; branchId: string; name: string; slug: string; icon: string | null; sortOrder: number; visible: boolean; createdAt: string; updatedAt: string; }
@@ -231,6 +235,13 @@ export class ApiClientService {
   createOwnerProduct(input: Partial<OwnerProduct> & Pick<OwnerProduct, 'categoryId' | 'name' | 'description' | 'price'>): Observable<{ product: OwnerProduct }> { return this.http.post<{ product: OwnerProduct }>(`${this.baseUrl}/owner/menu/products`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
   updateOwnerProduct(id: string, input: Partial<OwnerProduct>): Observable<{ product: OwnerProduct }> { return this.http.patch<{ product: OwnerProduct }>(`${this.baseUrl}/owner/menu/products/${id}`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
   deleteOwnerProduct(id: string): Observable<void> { return this.http.delete<void>(`${this.baseUrl}/owner/menu/products/${id}`, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  ownerTables(branchId?:string):Observable<TableDashboard>{return this.http.get<TableDashboard>(`${this.baseUrl}/owner/tables`,{params:branchId?{branchId}:{},withCredentials:true}).pipe(catchError(this.handleError));}
+  createSector(input:{branchId?:string;name:string}):Observable<{sector:DiningSector}>{return this.http.post<{sector:DiningSector}>(`${this.baseUrl}/owner/tables/sectors`,input,{withCredentials:true}).pipe(catchError(this.handleError));}
+  createTable(input:{branchId?:string;sectorId:string;name:string;capacity:number}):Observable<{table:DiningTable}>{return this.http.post<{table:DiningTable}>(`${this.baseUrl}/owner/tables`,input,{withCredentials:true}).pipe(catchError(this.handleError));}
+  updateTable(id:string,input:Partial<Pick<DiningTable,'name'|'sectorId'|'capacity'|'assignedUserId'>>):Observable<{table:DiningTable}>{return this.http.patch<{table:DiningTable}>(`${this.baseUrl}/owner/tables/${id}`,input,{withCredentials:true}).pipe(catchError(this.handleError));}
+  revokeTableQr(id:string):Observable<{table:DiningTable}>{return this.http.post<{table:DiningTable}>(`${this.baseUrl}/owner/tables/${id}/qr/revoke`,{}, {withCredentials:true}).pipe(catchError(this.handleError));}
+  startTableVisit(id:string):Observable<unknown>{return this.http.post(`${this.baseUrl}/owner/tables/${id}/visits`,{}, {withCredentials:true}).pipe(catchError(this.handleError));}
+  endTableVisit(id:string):Observable<void>{return this.http.delete<void>(`${this.baseUrl}/owner/tables/${id}/visits`,{withCredentials:true}).pipe(catchError(this.handleError));}
 
   private handleError(error: HttpErrorResponse): Observable<never> {
     const payload = error.error?.error;

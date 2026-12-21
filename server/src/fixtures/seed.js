@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 export const seedData = {
   branches: [
     {
@@ -67,4 +68,7 @@ export const seedData = {
     { id: 'product_005', companyId: 'company_001', branchId: 'branch_001', categoryId: 'category_003', name: 'Pizza de la casa', description: 'Masa artesanal, salsa de tomate, mozzarella y albahaca fresca.', price: 11900, currency: 'CLP', imageUrl: '/mesa-riboyo.png', translations: {}, allergens: ['gluten', 'dairy'], available: true, station: 'kitchen', modifiers: [{ id: 'modifier_001', name: 'Toppings extra', min: 0, max: 2, options: [{ id: 'option_001', name: 'Aceitunas', price: 800 }, { id: 'option_002', name: 'Champiñones', price: 1000 }] }], published: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z' },
     { id: 'product_006', companyId: 'company_001', branchId: 'branch_001', categoryId: 'category_004', name: 'Limonada de la casa', description: 'Limonada fresca con menta y hielo.', price: 3900, currency: 'CLP', imageUrl: '/mesa-riboyo.png', translations: {}, allergens: [], available: true, station: 'bar', modifiers: [], published: true, createdAt: '2026-01-10T12:00:00.000Z', updatedAt: '2026-01-10T12:00:00.000Z' },
   ],
+  sectors: [{ id: 'sector_001', companyId: 'company_001', branchId: 'branch_001', name: 'Salón principal', createdAt: '2026-01-10T12:00:00.000Z' }],
+  tables: Array.from({ length: 12 }, (_, i) => ({ id: `table_${String(i + 1).padStart(3, '0')}`, companyId: 'company_001', branchId: 'branch_001', sectorId: 'sector_001', name: `Mesa ${String(i + 1).padStart(2, '0')}`, capacity: i % 3 === 0 ? 6 : 4, status: 'free', qrToken: randomUUID(), qrRevokedAt: null, activeVisitId: null, assignedUserId: null })),
+  visits: [],
 };

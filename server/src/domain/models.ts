@@ -124,6 +124,11 @@ export interface MenuCatalog {
   products: MenuProduct[];
 }
 
+export type TableStatus = 'free' | 'occupied_unassigned' | 'occupied_assigned';
+export interface DiningSector { id: string; companyId: string; branchId: string; name: string; createdAt: string; }
+export interface DiningTable { id: string; companyId: string; branchId: string; sectorId: string; name: string; capacity: number; status: TableStatus; qrToken: string; qrRevokedAt: string | null; activeVisitId: string | null; assignedUserId: string | null; }
+export interface DiningVisit { id: string; companyId: string; branchId: string; tableId: string; token: string; startedAt: string; expiresAt: string; endedAt: string | null; }
+
 export interface Probe {
   id: string;
   companyId: string;
@@ -145,6 +150,9 @@ export interface SeedData {
   menus: Menu[];
   categories: MenuCategory[];
   products: MenuProduct[];
+  sectors: DiningSector[];
+  tables: DiningTable[];
+  visits: DiningVisit[];
 }
 
 export interface DemoState {

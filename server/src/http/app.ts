@@ -14,6 +14,8 @@ import { InMemoryDemoRepository } from '../repositories/in-memory-demo.repositor
 import { MemoryStore } from '../store/memory-store.ts';
 import { allowsSimulation } from '../security/environment.ts';
 import { hashPassword, validatePassword } from '../security/password.ts';
+import { TableManagementService } from '../application/table-management.service.ts';
+import { createTableRouter, createPublicTableRouter } from './table-routes.ts';
 
 export function createApp(): Express {
   const store = new MemoryStore();
@@ -22,6 +24,7 @@ export function createApp(): Express {
   const authService = new AuthService(store);
   const ownerService = new OwnerManagementService(authService, store);
   const menuService = new MenuManagementService(authService, store);
+  const tableService = new TableManagementService(authService, store);
   if (allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
@@ -44,6 +47,8 @@ export function createApp(): Express {
   app.use('/api', createAuthRouter(authService));
   app.use('/api', createOwnerRouter(ownerService));
   app.use('/api', createMenuRouter(menuService));
+  app.use('/api', createPublicTableRouter(tableService));
+  app.use('/api', createTableRouter(tableService));
   app.use(notFound);
   app.use(errorHandler);
 

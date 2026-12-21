@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { seedData } from '../fixtures/seed.js';
 import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
-import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Menu, MenuCategory, MenuProduct, Probe, ProductModifierGroup, SeedData, StaffInvitation } from '../domain/models.ts';
+import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Menu, MenuCategory, MenuProduct, Probe, ProductModifierGroup, SeedData, StaffInvitation, DiningSector, DiningTable, DiningVisit } from '../domain/models.ts';
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -288,6 +288,21 @@ export class MemoryStore {
     return clone(item);
   }
   deleteProduct(productId: string): void { const index = this.data.products.findIndex((product) => product.id === productId); if (index >= 0) this.data.products.splice(index, 1); }
+
+  listSectors(companyId: string, branchId: string): DiningSector[] { return clone(this.data.sectors.filter(x => x.companyId === companyId && x.branchId === branchId)); }
+  getSector(id: string): DiningSector | undefined { const x=this.data.sectors.find(v=>v.id===id); return x?clone(x):undefined; }
+  createSector(input: Omit<DiningSector,'id'|'createdAt'>): DiningSector { const x={...input,id:this.newId('sector'),createdAt:new Date().toISOString()}; this.data.sectors.push(x); return clone(x); }
+  renameSector(id:string,name:string){const s=this.data.sectors.find(s=>s.id===id)!;s.name=name;return clone(s)}
+  deleteSector(id:string):void{this.data.sectors=this.data.sectors.filter(x=>x.id!==id);}
+  listTables(companyId:string, branchId:string):DiningTable[]{return clone(this.data.tables.filter(x=>x.companyId===companyId&&x.branchId===branchId));}
+  getTable(id:string):DiningTable|undefined{const x=this.data.tables.find(v=>v.id===id);return x?clone(x):undefined;}
+  findTableByQr(qrToken:string):DiningTable|undefined{const x=this.data.tables.find(v=>v.qrToken===qrToken);return x?clone(x):undefined;}
+  createTable(input:Omit<DiningTable,'id'>):DiningTable{const x={...input,id:this.newId('table')};this.data.tables.push(x);return clone(x);}
+  updateTable(id:string,patch:Partial<Pick<DiningTable,'name'|'sectorId'|'capacity'|'status'|'assignedUserId'|'qrToken'|'qrRevokedAt'|'activeVisitId'>>):DiningTable{const x=this.data.tables.find(v=>v.id===id);if(!x)throw new Error('Table not found');Object.assign(x,patch);return clone(x);}
+  deleteTable(id:string):void{this.data.tables=this.data.tables.filter(x=>x.id!==id);}
+  listVisits(companyId:string,branchId:string):DiningVisit[]{return clone(this.data.visits.filter(x=>x.companyId===companyId&&x.branchId===branchId));}
+  createVisit(input:Omit<DiningVisit,'id'>):DiningVisit{const x={...input,id:this.newId('visit')};this.data.visits.push(x);return clone(x);}
+  updateVisit(id:string,patch:Partial<Pick<DiningVisit,'endedAt'>>):DiningVisit{const x=this.data.visits.find(v=>v.id===id);if(!x)throw new Error('Visit not found');Object.assign(x,patch);return clone(x);}
 
   getModifierGroups(productId: string): ProductModifierGroup[] { return clone(this.data.products.find((product) => product.id === productId)?.modifiers ?? []); }
 
