@@ -47,6 +47,14 @@ export interface OwnerCompany extends DemoCompany { status: 'active' | 'suspende
 export interface OwnerBranch extends DemoBranch { address: string; capacity: number | null; status: OwnerBranchStatus; currency: string; timeZone: string; paymentMethods: string[]; stations: Array<{ id?: string; name: string; kind: 'kitchen' | 'bar'; active: boolean }>; }
 export interface OwnerDashboard { company: OwnerCompany; branches: OwnerBranch[]; staff: Array<{ user: AuthUser; assignments: Array<{ id: string; branchId: string; role: OwnerStaffRole }> }>; invitations: Array<{ id: string; email: string; assignments: Array<{ branchId: string; role: OwnerStaffRole }>; createdAt: string; expiresAt: string }>; selectedBranchId: string | null; summary: { activeBranches: number; activeStaff: number; pendingInvitations: number; totalBranches: number }; recentActivity: Array<{ id: string; actorUserId: string; action: string; createdAt: string; companyId: string }>; }
 
+export interface OwnerMenu { id: string; companyId: string; branchId: string; name: string; description: string | null; published: boolean; createdAt: string; updatedAt: string; }
+export interface OwnerCategory { id: string; companyId: string; branchId: string; name: string; slug: string; icon: string | null; sortOrder: number; visible: boolean; createdAt: string; updatedAt: string; }
+export interface OwnerModifierOption { id: string; name: string; price: number; }
+export interface OwnerModifierGroup { id: string; name: string; min: number; max: number; options: OwnerModifierOption[]; }
+export interface OwnerProductTranslation { name: string; description: string; }
+export interface OwnerProduct { id: string; companyId: string; branchId: string; categoryId: string; name: string; description: string; price: number; currency: string; imageUrl: string | null; translations: Partial<Record<LocaleCode, OwnerProductTranslation>>; allergens: string[]; available: boolean; availableDays?: number[]; station: 'kitchen' | 'bar'; modifiers: OwnerModifierGroup[]; published: boolean; createdAt: string; updatedAt: string; }
+export interface OwnerMenuCatalog { branch: OwnerBranch; menus: OwnerMenu[]; categories: OwnerCategory[]; products: OwnerProduct[]; }
+
 export interface CreateProbeRequest {
   label: string;
   branchId: string;
@@ -208,6 +216,17 @@ export class ApiClientService {
   updateOwnerStaffAssignments(id: string, assignments: Array<{ branchId: string; role: OwnerStaffRole }>): Observable<unknown> { return this.http.patch(`${this.baseUrl}/owner/staff/${id}/assignments`, { assignments }, { withCredentials: true }).pipe(catchError(this.handleError)); }
   updateOwnerStaffStatus(id: string, status: 'active' | 'disabled'): Observable<unknown> { return this.http.patch(`${this.baseUrl}/owner/staff/${id}/status`, { status }, { withCredentials: true }).pipe(catchError(this.handleError)); }
   acceptStaffInvitation(input: { token: string; displayName: string; password: string; preferredLocale: LocaleCode }): Observable<AuthEnvelope> { return this.http.post<AuthEnvelope>(`${this.baseUrl}/owner/invitations/accept`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+
+  ownerMenu(branchId?: string): Observable<OwnerMenuCatalog> { return this.http.get<OwnerMenuCatalog>(`${this.baseUrl}/owner/menu`, { params: branchId ? { branchId } : {}, withCredentials: true }).pipe(catchError(this.handleError)); }
+  createOwnerMenu(input: { branchId?: string; name: string; description?: string; published?: boolean }): Observable<{ menu: OwnerMenu }> { return this.http.post<{ menu: OwnerMenu }>(`${this.baseUrl}/owner/menu/menus`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerMenu(id: string, input: Partial<Pick<OwnerMenu, 'name' | 'description' | 'published'>>): Observable<{ menu: OwnerMenu }> { return this.http.patch<{ menu: OwnerMenu }>(`${this.baseUrl}/owner/menu/menus/${id}`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  deleteOwnerMenu(id: string): Observable<void> { return this.http.delete<void>(`${this.baseUrl}/owner/menu/menus/${id}`, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  createOwnerCategory(input: { branchId?: string; name: string; icon?: string; sortOrder?: number; visible?: boolean }): Observable<{ category: OwnerCategory }> { return this.http.post<{ category: OwnerCategory }>(`${this.baseUrl}/owner/menu/categories`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerCategory(id: string, input: Partial<Pick<OwnerCategory, 'name' | 'icon' | 'sortOrder' | 'visible'>>): Observable<{ category: OwnerCategory }> { return this.http.patch<{ category: OwnerCategory }>(`${this.baseUrl}/owner/menu/categories/${id}`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  deleteOwnerCategory(id: string): Observable<void> { return this.http.delete<void>(`${this.baseUrl}/owner/menu/categories/${id}`, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  createOwnerProduct(input: Partial<OwnerProduct> & Pick<OwnerProduct, 'categoryId' | 'name' | 'description' | 'price'>): Observable<{ product: OwnerProduct }> { return this.http.post<{ product: OwnerProduct }>(`${this.baseUrl}/owner/menu/products`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  updateOwnerProduct(id: string, input: Partial<OwnerProduct>): Observable<{ product: OwnerProduct }> { return this.http.patch<{ product: OwnerProduct }>(`${this.baseUrl}/owner/menu/products/${id}`, input, { withCredentials: true }).pipe(catchError(this.handleError)); }
+  deleteOwnerProduct(id: string): Observable<void> { return this.http.delete<void>(`${this.baseUrl}/owner/menu/products/${id}`, { withCredentials: true }).pipe(catchError(this.handleError)); }
 
   private handleError(error: HttpErrorResponse): Observable<never> {
     const payload = error.error?.error;

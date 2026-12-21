@@ -21,6 +21,7 @@ export const routes: Routes = [
     title: 'Riboyo · M01',
   },
   { path: 'owner', loadComponent: () => import('./core/owner/owner-dashboard.component').then(m => m.OwnerDashboardComponent), canActivate: [ownerGuard], title: 'Riboyo · Mi empresa' },
+  { path: 'owner/menu', loadComponent: () => import('./core/menu/menu-products.component').then(m => m.MenuProductsComponent), canActivate: [ownerGuard], title: 'Riboyo · Menús y productos' },
   { path: 'invite/:token', loadComponent: () => import('./core/owner/invitation-acceptance.component').then(m => m.InvitationAcceptanceComponent), title: 'Riboyo · Invitación' },
   {
     path: 'owner-access',

@@ -12,6 +12,8 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'users:read',
     'roles:manage',
     'security:manage',
+    'menu:read',
+    'menu:manage',
   ],
   owner: [
     'profile:read',
@@ -24,6 +26,8 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'users:read',
     'roles:manage',
     'security:manage',
+    'menu:read',
+    'menu:manage',
   ],
   branch_admin: [
     'profile:read',
@@ -33,6 +37,7 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'branch:read',
     'branch:switch',
     'users:read',
+    'menu:read',
   ],
   waiter: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read'],
   kitchen: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read'],

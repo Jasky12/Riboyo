@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { seedData } from '../fixtures/seed.js';
 import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
-import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Probe, SeedData, StaffInvitation } from '../domain/models.ts';
+import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Menu, MenuCategory, MenuProduct, Probe, ProductModifierGroup, SeedData, StaffInvitation } from '../domain/models.ts';
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -240,6 +240,56 @@ export class MemoryStore {
     Object.assign(invitation, patch);
     return clone(invitation);
   }
+
+  listMenusForBranch(companyId: string, branchId: string): Menu[] { return clone(this.data.menus.filter((item) => item.companyId === companyId && item.branchId === branchId)); }
+  getMenu(menuId: string): Menu | undefined { const item = this.data.menus.find((menu) => menu.id === menuId); return item ? clone(item) : undefined; }
+  createMenu(input: Omit<Menu, 'id' | 'createdAt' | 'updatedAt'>): Menu {
+    const now = new Date().toISOString();
+    const item: Menu = { id: this.newId('menu'), createdAt: now, updatedAt: now, ...input };
+    this.data.menus.push(item);
+    return clone(item);
+  }
+  updateMenu(menuId: string, patch: Partial<Pick<Menu, 'name' | 'description' | 'published'>>): Menu {
+    const item = this.data.menus.find((menu) => menu.id === menuId);
+    if (!item) throw new Error('Menu not found');
+    Object.assign(item, patch, { updatedAt: new Date().toISOString() });
+    return clone(item);
+  }
+  deleteMenu(menuId: string): void { const index = this.data.menus.findIndex((menu) => menu.id === menuId); if (index >= 0) this.data.menus.splice(index, 1); }
+
+  listCategoriesForBranch(companyId: string, branchId: string): MenuCategory[] { return clone(this.data.categories.filter((item) => item.companyId === companyId && item.branchId === branchId).sort((a, b) => a.sortOrder - b.sortOrder)); }
+  getCategory(categoryId: string): MenuCategory | undefined { const item = this.data.categories.find((category) => category.id === categoryId); return item ? clone(item) : undefined; }
+  createCategory(input: Omit<MenuCategory, 'id' | 'createdAt' | 'updatedAt'>): MenuCategory {
+    const now = new Date().toISOString();
+    const item: MenuCategory = { id: this.newId('category'), createdAt: now, updatedAt: now, ...input };
+    this.data.categories.push(item);
+    return clone(item);
+  }
+  updateCategory(categoryId: string, patch: Partial<Pick<MenuCategory, 'name' | 'icon' | 'sortOrder' | 'visible'>>): MenuCategory {
+    const item = this.data.categories.find((category) => category.id === categoryId);
+    if (!item) throw new Error('Category not found');
+    Object.assign(item, patch, { updatedAt: new Date().toISOString() });
+    return clone(item);
+  }
+  deleteCategory(categoryId: string): void { const index = this.data.categories.findIndex((category) => category.id === categoryId); if (index >= 0) this.data.categories.splice(index, 1); }
+
+  listProductsForBranch(companyId: string, branchId: string): MenuProduct[] { return clone(this.data.products.filter((item) => item.companyId === companyId && item.branchId === branchId)); }
+  getProduct(productId: string): MenuProduct | undefined { const item = this.data.products.find((product) => product.id === productId); return item ? clone(item) : undefined; }
+  createProduct(input: Omit<MenuProduct, 'id' | 'createdAt' | 'updatedAt'>): MenuProduct {
+    const now = new Date().toISOString();
+    const item: MenuProduct = { id: this.newId('product'), createdAt: now, updatedAt: now, ...input };
+    this.data.products.push(item);
+    return clone(item);
+  }
+  updateProduct(productId: string, patch: Partial<Omit<MenuProduct, 'id' | 'companyId' | 'branchId' | 'createdAt' | 'updatedAt'>>): MenuProduct {
+    const item = this.data.products.find((product) => product.id === productId);
+    if (!item) throw new Error('Product not found');
+    Object.assign(item, patch, { updatedAt: new Date().toISOString() });
+    return clone(item);
+  }
+  deleteProduct(productId: string): void { const index = this.data.products.findIndex((product) => product.id === productId); if (index >= 0) this.data.products.splice(index, 1); }
+
+  getModifierGroups(productId: string): ProductModifierGroup[] { return clone(this.data.products.find((product) => product.id === productId)?.modifiers ?? []); }
 
   private newId(prefix: string): string {
     return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 16)}`;

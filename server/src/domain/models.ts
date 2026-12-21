@@ -1,4 +1,4 @@
-import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from './auth-models.ts';
+import type { AuthSession, LocaleCode, RecoveryChallenge, RoleAssignment, StoredUser } from './auth-models.ts';
 
 export interface Company {
   id: string;
@@ -17,7 +17,7 @@ export interface Company {
 export interface AdminAuditEvent {
   id: string;
   actorUserId: string;
-  action: 'company.suspended' | 'company.activated' | 'company.profile_updated' | 'branch.created' | 'branch.updated' | 'branch.status_updated' | 'branch.payment_methods_updated' | 'branch.stations_updated' | 'staff.invited' | 'staff.access_updated' | 'staff.deactivated' | 'staff.reactivated';
+  action: 'company.suspended' | 'company.activated' | 'company.profile_updated' | 'branch.created' | 'branch.updated' | 'branch.status_updated' | 'branch.payment_methods_updated' | 'branch.stations_updated' | 'staff.invited' | 'staff.access_updated' | 'staff.deactivated' | 'staff.reactivated' | 'menu.created' | 'menu.updated' | 'menu.deleted' | 'menu.published' | 'category.created' | 'category.updated' | 'category.deleted' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.availability_updated' | 'product.publication_updated';
   companyId: string;
   createdAt: string;
 }
@@ -53,6 +53,77 @@ export interface StaffInvitation {
   revokedAt: string | null;
 }
 
+export interface Menu {
+  id: string;
+  companyId: string;
+  branchId: string;
+  name: string;
+  description: string | null;
+  published: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MenuCategory {
+  id: string;
+  companyId: string;
+  branchId: string;
+  name: string;
+  slug: string;
+  icon: string | null;
+  sortOrder: number;
+  visible: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductTranslation {
+  name: string;
+  description: string;
+}
+
+export interface ProductModifierOption {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export interface ProductModifierGroup {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+  options: ProductModifierOption[];
+}
+
+export interface MenuProduct {
+  id: string;
+  companyId: string;
+  branchId: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  price: number;
+  currency: CurrencyCode;
+  imageUrl: string | null;
+  translations: Partial<Record<LocaleCode, ProductTranslation>>;
+  allergens: string[];
+  available: boolean;
+  availableDays?: number[]; // ISO weekdays, Monday = 1. Missing means every day.
+  station: 'kitchen' | 'bar';
+  modifiers: ProductModifierGroup[];
+  published: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MenuCatalog {
+  branch: Branch;
+  menus: Menu[];
+  categories: MenuCategory[];
+  products: MenuProduct[];
+}
+
 export interface Probe {
   id: string;
   companyId: string;
@@ -71,6 +142,9 @@ export interface SeedData {
   recoveryChallenges: RecoveryChallenge[];
   auditEvents: AdminAuditEvent[];
   invitations: StaffInvitation[];
+  menus: Menu[];
+  categories: MenuCategory[];
+  products: MenuProduct[];
 }
 
 export interface DemoState {
