@@ -186,7 +186,7 @@ export class MenuManagementService {
     }).format(now);
     const day = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(weekday) + 1;
     const visibleCategoryIds = new Set(catalog.categories.filter((category) => category.visible).map((category) => category.id));
-    return { ...catalog, menus: catalog.menus.filter((menu) => menu.published), categories: catalog.categories.filter((category) => category.visible), products: catalog.products.filter((product) => product.published && product.available && (product.availableDays?.includes(day) ?? true) && visibleCategoryIds.has(product.categoryId)) };
+    return { ...catalog, menus: catalog.menus.filter((menu) => menu.published), categories: catalog.categories.filter((category) => category.visible), products: catalog.products.filter((product) => product.published && product.available && isProductAvailableOnDay(product, day) && visibleCategoryIds.has(product.categoryId)) };
   }
 
   private menuContext(sessionToken: string | undefined, manage = true): AuthContext {
@@ -279,4 +279,9 @@ function daysField(value: unknown): number[] {
     throw new AppError('INVALID_FIELD', 400, 'Select one or more weekdays', { field: 'availableDays' });
   }
   return [...value].sort((a,b) => a-b);
+}
+
+/** A missing or legacy empty schedule means the product is available every day. */
+function isProductAvailableOnDay(product: Pick<MenuProduct, 'availableDays'>, day: number): boolean {
+  return product.availableDays === undefined || product.availableDays.length === 0 || product.availableDays.includes(day);
 }
