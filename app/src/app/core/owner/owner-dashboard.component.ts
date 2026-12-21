@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiClientService, OwnerBranch, OwnerBranchStatus, OwnerDashboard, OwnerStaffRole } from '../http/api-client.service';
+import { ApiClientService, OwnerBranch, OwnerBranchStatus, OwnerDashboard, OwnerStaffRole, PortalAction } from '../http/api-client.service';
 import { AuthService } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
 import { ownerCopy } from './owner-copy';
@@ -18,8 +18,17 @@ export class OwnerDashboardComponent {
   readonly dashboard=signal<OwnerDashboard|null>(null); readonly busy=signal(false); readonly loading=signal(true); readonly error=signal(''); readonly notice=signal(''); readonly modal=signal<Modal>(null); readonly search=signal(''); readonly menuOpen=signal(false); readonly profileOpen=signal(false); readonly mobileNav=signal(false);
   readonly companyForm={name:'',category:'',rut:'',phone:'',contactEmail:'',address:'',city:''};
   readonly branchForm={id:'',name:'',city:'',address:'',capacity:null as number|null,currency:'CLP',timeZone:'America/Santiago',status:'active' as OwnerBranchStatus,paymentMethods:[] as string[],stations:[] as Array<{id?:string;name:string;kind:'kitchen'|'bar';active:boolean}>};
-  readonly inviteForm={email:'',branchId:'',role:'waiter' as OwnerStaffRole}; readonly assignmentForm={userId:'',assignments:[] as Array<{branchId:string;role:OwnerStaffRole}>}; readonly staffStatusTarget=signal<{id:string;name:string;status:'active'|'disabled'}|null>(null); readonly branchStatusTarget=signal<OwnerBranch|null>(null); readonly invitationLink=signal(''); readonly copied=signal(false);
+  readonly inviteForm={email:'',branchId:'',role:'waiter' as OwnerStaffRole}; readonly assignmentForm={userId:'',assignments:[] as Array<{branchId:string;role:OwnerStaffRole;actions:PortalAction[]}>}; readonly staffStatusTarget=signal<{id:string;name:string;status:'active'|'disabled'}|null>(null); readonly branchStatusTarget=signal<OwnerBranch|null>(null); readonly invitationLink=signal(''); readonly copied=signal(false);
   readonly roles:OwnerStaffRole[]=['branch_admin','waiter','kitchen','bar']; readonly localeNames=locales; readonly t=computed(()=>ownerCopy[this.i18n.locale()]); readonly branches=computed(()=>this.dashboard()?.branches??[]); readonly visibleBranches=computed(()=>{const q=this.search().trim().toLocaleLowerCase();return this.branches().filter(b=>!q||`${b.name} ${b.city} ${b.address}`.toLocaleLowerCase().includes(q));}); readonly selectedBranch=computed(()=>this.dashboard()?.selectedBranchId??'');
+  readonly actionCodes:PortalAction[]=['read','create','update','delete'];
+  readonly isOwner=computed(()=>this.auth.profile()?.roles.some(role=>role.role==='owner') ?? false);
+  readonly portalRole=computed(()=>this.isOwner()?this.t().owner:this.t().branchAdmin);
+  readonly actionLabels=computed<Record<PortalAction,string>>(()=>({
+    read:{es:'Consultar',en:'View',fr:'Consulter',ht:'Gade',pt:'Consultar',it:'Consultare'}[this.i18n.locale()],
+    create:{es:'Crear',en:'Create',fr:'Créer',ht:'Kreye',pt:'Criar',it:'Creare'}[this.i18n.locale()],
+    update:{es:'Editar',en:'Edit',fr:'Modifier',ht:'Modifye',pt:'Editar',it:'Modificare'}[this.i18n.locale()],
+    delete:{es:'Eliminar',en:'Delete',fr:'Supprimer',ht:'Efase',pt:'Excluir',it:'Eliminare'}[this.i18n.locale()],
+  }));
   private readonly route = inject(ActivatedRoute);
   ionViewDidEnter(): void {
     this.mobileNav.set(false);
@@ -47,12 +56,15 @@ export class OwnerDashboardComponent {
   confirmBranchStatus(branch:OwnerBranch):void{this.branchStatusTarget.set(branch);this.modal.set('branch-status');}
   saveBranchStatus():void{const b=this.branchStatusTarget();if(!b)return;this.busy.set(true);this.api.updateOwnerBranch(b.id,{status:b.status==='active'?'inactive':'active'}).subscribe({next:()=>{this.busy.set(false);this.modal.set(null);this.load(this.selectedBranch());},error:()=>{this.busy.set(false);this.error.set(this.t().error);}});}
   openInvite():void{this.inviteForm.email='';this.inviteForm.branchId=this.branches().find(b=>b.status==='active')?.id??'';this.inviteForm.role='waiter';this.invitationLink.set('');this.modal.set('invite');}
-  sendInvite():void{this.busy.set(true);this.api.createOwnerInvitation({email:this.inviteForm.email,assignments:[{branchId:this.inviteForm.branchId,role:this.inviteForm.role}]}).subscribe({next:r=>{this.busy.set(false);this.notice.set(this.t().inviteCreated);if(r.invitation.token)this.invitationLink.set(`${location.origin}/invite/${r.invitation.token}`);this.load(this.selectedBranch());},error:()=>{this.busy.set(false);this.error.set(this.t().error);}});}
+  sendInvite():void{this.busy.set(true);this.api.createOwnerInvitation({email:this.inviteForm.email,assignments:[{branchId:this.inviteForm.branchId,role:this.inviteForm.role,actions:this.inviteForm.role==='branch_admin'?['read','create','update','delete']:['read']}]}).subscribe({next:r=>{this.busy.set(false);this.notice.set(this.t().inviteCreated);if(r.invitation.token)this.invitationLink.set(`${location.origin}/invite/${r.invitation.token}`);this.load(this.selectedBranch());},error:()=>{this.busy.set(false);this.error.set(this.t().error);}});}
   revokeInvite(id:string):void{this.api.revokeOwnerInvitation(id).subscribe({next:()=>this.load(this.selectedBranch()),error:()=>this.error.set(this.t().error)});}
   copyInvite():void{void navigator.clipboard?.writeText(this.invitationLink()).then(()=>this.copied.set(true));}
-  editStaff(person:OwnerDashboard['staff'][number]):void{this.assignmentForm.userId=person.user.id;this.assignmentForm.assignments=person.assignments.map(a=>({branchId:a.branchId,role:a.role}));this.modal.set('staff');}
-  toggleAssignment(branchId:string,role:OwnerStaffRole,event:Event):void{const key=`${branchId}|${role}`;const has=this.assignmentForm.assignments.some(a=>`${a.branchId}|${a.role}`===key);this.assignmentForm.assignments=has?this.assignmentForm.assignments.filter(a=>`${a.branchId}|${a.role}`!==key):[...this.assignmentForm.assignments,{branchId,role}];}
+  editStaff(person:OwnerDashboard['staff'][number]):void{this.assignmentForm.userId=person.user.id;this.assignmentForm.assignments=person.assignments.map(a=>({branchId:a.branchId,role:a.role,actions:[...(a.actions??['read'])]}));this.modal.set('staff');}
+  toggleAssignment(branchId:string,role:OwnerStaffRole,event:Event):void{const key=`${branchId}|${role}`;const has=this.assignmentForm.assignments.some(a=>`${a.branchId}|${a.role}`===key);this.assignmentForm.assignments=has?this.assignmentForm.assignments.filter(a=>`${a.branchId}|${a.role}`!==key):[...this.assignmentForm.assignments,{branchId,role,actions:role==='branch_admin'?['read','create','update','delete']:['read']}];}
   hasAssignment(branchId:string,role:OwnerStaffRole):boolean{return this.assignmentForm.assignments.some(a=>a.branchId===branchId&&a.role===role);}
+  hasAction(branchId:string,role:OwnerStaffRole,action:PortalAction):boolean{return this.assignmentForm.assignments.find(a=>a.branchId===branchId&&a.role===role)?.actions.includes(action) ?? false;}
+  toggleAction(branchId:string,role:OwnerStaffRole,action:PortalAction):void{this.assignmentForm.assignments=this.assignmentForm.assignments.map(a=>a.branchId===branchId&&a.role===role?{...a,actions:a.actions.includes(action)?a.actions.filter(value=>value!==action):[...a.actions,action]}:a);}
+  canBranchAction(action:PortalAction):boolean{const profile=this.auth.profile();if(profile?.roles.some(role=>role.role==='owner'))return true;const branchId=this.selectedBranch()||profile?.activeBranchId||'';return Boolean(profile?.branchPermissions?.[branchId]?.includes(action));}
   saveAssignments():void{this.busy.set(true);this.api.updateOwnerStaffAssignments(this.assignmentForm.userId,this.assignmentForm.assignments).subscribe({next:()=>{this.busy.set(false);this.modal.set(null);this.load(this.selectedBranch());},error:()=>{this.busy.set(false);this.error.set(this.t().error);}});}
   confirmStaffStatus(person:OwnerDashboard['staff'][number]):void{this.staffStatusTarget.set({id:person.user.id,name:person.user.displayName,status:person.user.status});this.modal.set('staff-status');}
   saveStaffStatus():void{const p=this.staffStatusTarget();if(!p)return;this.busy.set(true);this.api.updateOwnerStaffStatus(p.id,p.status==='active'?'disabled':'active').subscribe({next:()=>{this.busy.set(false);this.modal.set(null);this.load(this.selectedBranch());},error:()=>{this.busy.set(false);this.error.set(this.t().error);}});}

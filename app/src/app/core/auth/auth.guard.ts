@@ -30,5 +30,5 @@ export const superAdminGuard: CanActivateFn = () => {
 export const ownerGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.load().pipe(map((profile) => profile?.roles.some((role) => role.role === 'owner') && profile.permissions.includes('company:read') ? true : router.parseUrl('/')));
+  return auth.load().pipe(map((profile) => profile?.roles.some((role) => role.role === 'owner' || role.role === 'branch_admin') && profile.permissions.includes('company:read') ? true : router.parseUrl('/')));
 };
