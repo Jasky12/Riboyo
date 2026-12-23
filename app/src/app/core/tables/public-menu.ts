@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { Component, computed, inject, signal, viewChild, ElementRef, effect } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -7,7 +8,7 @@ import { switchMap, timer, catchError, of } from 'rxjs';
 import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
-  globeOutline,
+  pencilOutline, trashOutline, paperPlaneOutline, hourglassOutline, globeOutline,
   searchOutline,
   bagHandleOutline,
   leafOutline,
@@ -32,7 +33,7 @@ import {
 @Component({
   selector: 'rb-public-menu',
   standalone: true,
-  imports: [IonIcon, NgTemplateOutlet],
+  imports: [AccentTitle, IonIcon, NgTemplateOutlet],
   templateUrl: './public-menu.html',
   styleUrl: './public-menu.scss',
 })
@@ -54,6 +55,18 @@ export class PublicMenu {
   qty = signal(1);
   choices = signal<string[]>([]);
   order = signal<Array<{ productId: string; quantity: number; optionIds: string[] }>>([]);
+  editing = -1;
+  historyOpen = signal(false);
+  words = computed(()=> ({
+    es:'Tu pedido|Editar|Eliminar|Indicaciones (opcional)|Ej. sin cebolla, punto de cocción, alergias…|Enviar pedido|Seguir explorando|¿Enviar pedido?|El garzón deberá aprobarlo antes de enviarlo a cocina.|Volver|Confirmar pedido|Mis pedidos|Pedido|Pendiente de aprobación|Total confirmado|Pendiente|Volver al menú|Tu pedido está vacío|Guardar cambios|Total',
+    en:'Your order|Edit|Remove|Notes (optional)|E.g. no onion, allergies…|Send order|Keep browsing|Send order?|Your server must approve it before it goes to the kitchen.|Back|Confirm order|My orders|Order|Pending approval|Confirmed total|Pending|Back to menu|Your order is empty|Save changes|Total',
+    fr:'Votre commande|Modifier|Supprimer|Notes (facultatif)|Ex. sans oignon, allergies…|Envoyer|Continuer|Envoyer la commande ?|Le serveur doit approuver avant envoi en cuisine.|Retour|Confirmer|Mes commandes|Commande|En attente de validation|Total confirmé|En attente|Retour au menu|Commande vide|Enregistrer|Total',
+    ht:'Kòmann ou|Modifye|Retire|Nòt (opsyonèl)|Eg. san zonyon, alèji…|Voye kòmann|Kontinye|Voye kòmann nan?|Sèvè a dwe apwouve l anvan li ale nan kwizin.|Retounen|Konfime|Kòmann mwen yo|Kòmann|Ap tann apwobasyon|Total konfime|Annatant|Retounen nan meni|Kòmann vid|Anrejistre|Total',
+    pt:'Seu pedido|Editar|Excluir|Notas (opcional)|Ex. sem cebola, alergias…|Enviar pedido|Continuar|Enviar pedido?|O garçom deve aprovar antes de enviar à cozinha.|Voltar|Confirmar pedido|Meus pedidos|Pedido|Aguardando aprovação|Total confirmado|Pendente|Voltar ao menu|Pedido vazio|Salvar|Total',
+    it:'Il tuo ordine|Modifica|Elimina|Note (facoltative)|Es. senza cipolla, allergie…|Invia ordine|Continua|Inviare ordine?|Il cameriere deve approvare prima di inviare in cucina.|Indietro|Conferma ordine|I miei ordini|Ordine|In attesa di approvazione|Totale confermato|In attesa|Torna al menu|Ordine vuoto|Salva|Totale'
+  })[this.i.locale()].split('|'));
+  instructions = signal('');
+submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string; id: string; status: 'PENDING_CONFIRMATION' | 'CONFIRMED'; total: number; createdAt: string }>>([]);
   cartCount = computed(() => this.order().reduce((total, line) => total + line.quantity, 0));
   summary = computed(() => this.order().flatMap(line => {
     const product = this.menu()?.products.find(p => p.id === line.productId);
@@ -63,6 +76,8 @@ export class PublicMenu {
     return [{product, extras, subtotal, quantity: line.quantity}];
   }));
   total = computed(() => this.summary().reduce((sum, line) => sum + line.subtotal, 0));
+  confirmedTotal = computed(() => this.submitted().filter(x => x.status === 'CONFIRMED').reduce((s, x) => s + x.total, 0));
+  pendingTotal = computed(()=>this.submitted().reduce((sum,o)=>sum+o.total,0)-this.confirmedTotal());
   groups = computed(() => {
     const m = this.menu();
     return (
@@ -82,7 +97,7 @@ export class PublicMenu {
       if (!this.selected()) this.dialog()?.nativeElement.close();
     });
     addIcons({
-      globeOutline,
+      pencilOutline, trashOutline, paperPlaneOutline, hourglassOutline, globeOutline,
       searchOutline,
       bagHandleOutline,
       leafOutline,
@@ -96,7 +111,7 @@ export class PublicMenu {
     inject(ActivatedRoute)
       .params.pipe(
         switchMap(({ qr }) => {
-          this.order.set([]);
+          this.order.set([]); this.instructions.set(""); this.submitted.set([]); this.historyOpen.set(false);
           this.menu.set(null);
           this.filter.set('');
           this.query.set('');
@@ -174,11 +189,26 @@ export class PublicMenu {
     if (product.modifiers.some(g => this.count(g) < g.min)) return;
     const optionIds = [...this.choices()].sort();
     this.order.update((lines) => {
+      if(this.editing >= 0) return lines.map((line,i)=>i===this.editing ? {...line,quantity:this.qty(),optionIds}:line);
       const existing = lines.find((line) => line.productId === product.id && JSON.stringify(line.optionIds) === JSON.stringify(optionIds));
       if (existing) return lines.map((line) => line === existing ? { ...line, quantity: Math.min(99, line.quantity + this.qty()) } : line);
       return [...lines, { productId: product.id, quantity: this.qty(), optionIds }];
     });
     this.dialog()?.nativeElement.close();
+  }
+  changeLine(index: number, delta: number) {
+    this.order.update(lines => lines.map((line, i) => i === index ? { ...line, quantity: Math.max(1, Math.min(99, line.quantity + delta)) } : line));
+  }
+  removeLine(index: number) { this.order.update(lines => lines.filter((_, i) => i !== index)); }
+  editLine(index: number) {
+    const line = this.order()[index]; const p = this.menu()?.products.find(x => x.id === line?.productId);
+    if (!p) return; this.editing=index; this.selected.set(p); this.qty.set(line.quantity); this.choices.set([...line.optionIds]);
+    const dialog = this.dialog()?.nativeElement; dialog?.showModal();
+  }
+  confirmOrder() {
+    if (!this.order().length) return;
+    this.submitted.update(items => [{ lines:this.summary(), note:this.instructions(), id:String(items.length+1).padStart(3,'0'), status: 'PENDING_CONFIRMATION', total: this.total(), createdAt: new Date().toTimeString() }, ...items]);
+    this.order.set([]); this.instructions.set(''); this.historyOpen.set(true);
   }
   count(g: Product['modifiers'][number]) {
     return g.options.filter((o) => this.choices().includes(o.id)).length;
