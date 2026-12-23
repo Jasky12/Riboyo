@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { seedData } from '../fixtures/seed.js';
+import { testSeedData } from '../fixtures/seed.js';
 import type { AuthSession, RecoveryChallenge, RoleAssignment, StoredUser } from '../domain/auth-models.ts';
 import type { AdminAuditEvent, Branch, Company, CreateProbeInput, DemoState, Menu, MenuCategory, MenuProduct, Probe, ProductModifierGroup, SeedData, StaffInvitation, DiningSector, DiningTable, DiningVisit } from '../domain/models.ts';
 
@@ -11,7 +11,7 @@ export class MemoryStore {
   private readonly data: SeedData;
   private nextProbeNumber = 1;
 
-  constructor(initialData: SeedData = seedData as SeedData) {
+  constructor(initialData: SeedData = testSeedData as SeedData) {
     this.data = clone(initialData);
   }
 

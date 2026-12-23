@@ -16,9 +16,11 @@ import { allowsSimulation } from '../security/environment.ts';
 import { hashPassword, validatePassword } from '../security/password.ts';
 import { TableManagementService } from '../application/table-management.service.ts';
 import { createTableRouter, createPublicTableRouter } from './table-routes.ts';
+import { seedData, testSeedData } from '../fixtures/seed.js';
 
 export function createApp(): Express {
-  const store = new MemoryStore();
+  const demoEnabled = process.env['RIBOYO_DEMO_DATA'] === '1';
+  const store = new MemoryStore((demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData);
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
   const authService = new AuthService(store);
