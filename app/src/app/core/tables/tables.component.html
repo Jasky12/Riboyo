@@ -71,7 +71,7 @@
       <div class="intro">
         <ion-icon class="desk" name="qr-code-outline" />
         <div>
-          <h1>{{ l().title }}</h1>
+          <h1><rb-accent-title [text]="l().title"/></h1>
           <span class="desk">{{ l().hint }}</span>
         </div>
       </div>
@@ -195,7 +195,7 @@
 <ng-template #detail>
   @if (selected(); as x) {
     <h2>
-      <ion-icon name="tablet-landscape-outline" />{{ x.name }}
+      <ion-icon name="tablet-landscape-outline" /><rb-accent-title [text]="x.name"/>
       @if (x.activeVisitId) {
         <small>{{ l().session }}</small>
       }
@@ -223,7 +223,7 @@
       @if (can('update')) {
         <button (click)="openTable(x)"><ion-icon name="create-outline" />{{ l().edit }}</button>
       }
-      <button class="primary" (click)="openQr(x)">{{ l().show }}</button>
+      <button class="primary rb-create" (click)="openQr(x)">{{ l().show }}</button>
       @if (can('update')) {
         <button
           (click)="
@@ -279,7 +279,7 @@
           />
         }
         @case ('sector') {
-          <h2>{{ l().sectors }}</h2>
+          <h2><rb-accent-title [text]="l().sectors"/></h2>
           @for (s of dashboard()?.sectors; track s.id) {
             <div class="row">
               {{ s.name }}
@@ -314,7 +314,7 @@
         }
         @case ('table') {
           <form class="table-form" (ngSubmit)="saveTable()">
-            <h2><ion-icon name="tablet-landscape-outline" />{{ selected() ? l().edit : l().newTable }}</h2>
+            <h2><ion-icon name="tablet-landscape-outline" /><rb-accent-title [text]="selected() ? l().edit : l().newTable"/></h2>
             <label class="table-name">{{ t().name }}<input required name="name" [placeholder]="l().tableNamePlaceholder" [(ngModel)]="tableForm.name" /></label
             ><label class="table-sector"
               >{{ l().sector
@@ -341,7 +341,7 @@
           </form>
         }
         @case ('assign') {
-          <h2>{{ l().responsible }}</h2>
+          <h2><rb-accent-title [text]="l().responsible"/></h2>
           <select [(ngModel)]="person">
             <option value="">{{ l().unassigned }}</option>
             @for (u of dashboard()?.staff; track u.id) {

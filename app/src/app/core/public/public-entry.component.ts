@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { hero } from '../i18n/hero';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -16,7 +17,7 @@ import type { LocaleCode } from '../i18n/i18n.types';
     '(document:click)': 'closeMenuOutside($event)',
   },
   standalone: true,
-  imports: [IonContent, AuthModalHostComponent, TranslatePipe],
+  imports: [AccentTitle, IonContent, AuthModalHostComponent, TranslatePipe],
   templateUrl: './public-entry.component.html',
   styleUrl: './public-entry.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

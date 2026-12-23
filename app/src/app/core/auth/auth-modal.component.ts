@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { original } from '../i18n/hero';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, isDevMode, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ interface RoleRow { code: RoleCode; label: TranslationKey; }
 @Component({
   selector: 'rb-auth-modal',
   standalone: true,
-  imports: [FormsModule, IonBadge, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonText, TranslatePipe],
+  imports: [AccentTitle, FormsModule, IonBadge, IonButton, IonInput, IonItem, IonLabel, IonList, IonSelect, IonSelectOption, IonText, TranslatePipe],
   templateUrl: './auth-modal.component.html',
   styleUrl: './auth-modal.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

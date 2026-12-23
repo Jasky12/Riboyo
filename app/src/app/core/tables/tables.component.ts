@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -58,7 +59,7 @@ type Modal = 'table' | 'sector' | 'qr' | 'detail' | 'assign' | 'confirm' | null;
 @Component({
   selector: 'rb-tables',
   standalone: true,
-  imports: [TableConfirm, CommonModule, FormsModule, RouterLink, IonIcon],
+  imports: [AccentTitle, TableConfirm, CommonModule, FormsModule, RouterLink, IonIcon],
   templateUrl: './tables.component.html',
   styleUrl: './tables.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

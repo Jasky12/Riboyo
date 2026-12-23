@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { homeOutline, businessOutline, locationOutline, personOutline, restaurantOutline, qrCodeOutline, bagHandleOutline, barChartOutline, settingsOutline } from 'ionicons/icons';
@@ -12,7 +13,7 @@ import { ownerCopy } from './owner-copy';
 
 type Modal = 'company'|'branch'|'invite'|'staff'|'branch-status'|'staff-status'|null;
 const locales={es:'Español',en:'English',fr:'Français',ht:'Kreyòl',pt:'Português',it:'Italiano'} as const;
-@Component({selector:'rb-owner-dashboard',standalone:true,imports:[IonIcon,CommonModule,FormsModule,RouterLink],templateUrl:'./owner-dashboard.component.html',styleUrl:'./owner-dashboard.component.scss',changeDetection:ChangeDetectionStrategy.OnPush})
+@Component({selector:'rb-owner-dashboard',standalone:true,imports: [AccentTitle, IonIcon,CommonModule,FormsModule,RouterLink],templateUrl:'./owner-dashboard.component.html',styleUrl:'./owner-dashboard.component.scss',changeDetection:ChangeDetectionStrategy.OnPush})
 export class OwnerDashboardComponent {
   readonly auth=inject(AuthService); readonly i18n=inject(I18nService); private readonly api=inject(ApiClientService); private readonly router=inject(Router);
   readonly dashboard=signal<OwnerDashboard|null>(null); readonly busy=signal(false); readonly loading=signal(true); readonly error=signal(''); readonly notice=signal(''); readonly modal=signal<Modal>(null); readonly search=signal(''); readonly menuOpen=signal(false); readonly profileOpen=signal(false); readonly mobileNav=signal(false);

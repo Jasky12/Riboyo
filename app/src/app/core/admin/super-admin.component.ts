@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { Router } from '@angular/router';
 import { AuthModalHostComponent } from '../auth/auth-modal-host.component';
 import type { AuthModalResult } from '../auth/auth-modal.component';
@@ -13,7 +14,7 @@ import { AuthService } from '../auth/auth.service';
 @Component({
   selector: 'rb-super-admin',
   standalone: true,
-  imports: [FormsModule, AuthModalHostComponent],
+  imports: [AccentTitle, FormsModule, AuthModalHostComponent],
   templateUrl: './super-admin.component.html',
   styleUrl: './super-admin.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

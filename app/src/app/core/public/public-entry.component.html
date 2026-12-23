@@ -174,7 +174,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 id="p1-title" class="text-sm font-bold text-forest truncate">{{ copy.pillars[0].title }}</h3>
+            <h3 id="p1-title" class="text-sm font-bold text-forest truncate"><rb-accent-title [text]="copy.pillars[0].title"/></h3>
             <p id="p1-sub" class="text-xs font-medium text-forest/65 truncate">{{ copy.pillars[0].sub }}</p>
             @if (expandedPillar === 0) { <p class="pillar-detail">{{ pillarDetail(0) }}</p> }
           </div>
@@ -189,7 +189,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 id="p2-title" class="text-sm font-bold text-forest truncate"><span class="desktop-pillar-title">{{ copy.pillars[1].title }}</span><span class="mobile-pillar-title">Control de mesa</span></h3>
+            <h3 id="p2-title" class="text-sm font-bold text-forest truncate"><span class="desktop-pillar-title"><rb-accent-title [text]="copy.pillars[1].title"/></span><span class="mobile-pillar-title">Control de mesa</span></h3>
             <p id="p2-sub" class="text-xs font-medium text-forest/65 truncate">{{ copy.pillars[1].sub }}</p>
             @if (expandedPillar === 1) { <p class="pillar-detail">{{ pillarDetail(1) }}</p> }
           </div>
@@ -204,7 +204,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 id="p3-title" class="text-sm font-bold text-forest truncate">{{ copy.pillars[2].title }}</h3>
+            <h3 id="p3-title" class="text-sm font-bold text-forest truncate"><rb-accent-title [text]="copy.pillars[2].title"/></h3>
             <p id="p3-sub" class="text-xs font-medium text-forest/65 truncate">{{ copy.pillars[2].sub }}</p>
             @if (expandedPillar === 2) { <p class="pillar-detail">{{ pillarDetail(2) }}</p> }
           </div>
@@ -221,7 +221,7 @@
             </svg>
           </div>
           <div class="min-w-0">
-            <h3 id="p4-title" class="text-sm font-bold text-forest truncate">{{ copy.pillars[3].title }}</h3>
+            <h3 id="p4-title" class="text-sm font-bold text-forest truncate"><rb-accent-title [text]="copy.pillars[3].title"/></h3>
             <p id="p4-sub" class="text-xs font-medium text-forest/65 truncate">{{ copy.pillars[3].sub }}</p>
             @if (expandedPillar === 3) { <p class="pillar-detail">{{ pillarDetail(3) }}</p> }
           </div>

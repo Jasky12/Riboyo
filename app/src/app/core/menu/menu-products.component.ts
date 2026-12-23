@@ -1,3 +1,4 @@
+import { AccentTitle } from '../accent-title';
 import { ownerCopy } from '../owner/owner-copy';
 import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -17,7 +18,7 @@ type Modal = 'product' | 'category' | 'menu' | 'delete' | null;
 const locales: LocaleCode[] = ['es', 'en', 'fr', 'ht', 'pt', 'it'];
 const emptyTranslations = (): Record<LocaleCode, OwnerProductTranslation> => Object.fromEntries(locales.map((code) => [code, { name: '', description: '' }])) as Record<LocaleCode, OwnerProductTranslation>;
 
-@Component({ selector: 'rb-menu-products', standalone: true, imports: [IonIcon, CommonModule, FormsModule, RouterLink], templateUrl: './menu-products.component.html', styleUrl: './menu-products.component.scss', changeDetection: ChangeDetectionStrategy.OnPush })
+@Component({ selector: 'rb-menu-products', standalone: true, imports: [AccentTitle, IonIcon, CommonModule, FormsModule, RouterLink], templateUrl: './menu-products.component.html', styleUrl: './menu-products.component.scss', changeDetection: ChangeDetectionStrategy.OnPush })
 export class MenuProductsComponent {
   private readonly change = inject(ChangeDetectorRef);
   readonly api = inject(ApiClientService);

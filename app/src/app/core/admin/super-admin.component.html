@@ -181,7 +181,7 @@
 
           <div class="min-w-0">
             <h1 id="page-title" class="text-base sm:text-xl font-extrabold tracking-tight text-forest truncate leading-tight">
-              {{t.title}}
+              <rb-accent-title [text]="t.title"/>
             </h1>
             <p id="page-subtitle" class="hidden sm:block text-xs font-medium text-forest/75 truncate">
               {{t.subtitle}}
@@ -346,7 +346,7 @@
             <!-- Gráfica de Crecimiento de Suscripciones -->
 <section class="phone mini-chart">
   <div class="mini-heading">
-    <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18l7-7 5 5 8-10M16 6h6v6"/></svg>{{compact[0]}}</h2>
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18l7-7 5 5 8-10M16 6h6v6"/></svg><rb-accent-title [text]="compact[0]"/></h2>
     <select [(ngModel)]="period" (ngModelChange)="highlight=null" [attr.aria-label]="t.growth">
       <option value="30d">{{compact[1]}}</option><option value="6m">{{t.half}}</option><option value="12m">{{t.year}}</option>
     </select>
@@ -374,7 +374,7 @@
             <section class="growth desktop-chart rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div>
-                  <h2 class="flex flex-wrap items-center gap-2 text-base font-extrabold text-forest">{{t.growth}}
+                  <h2 class="flex flex-wrap items-center gap-2 text-base font-extrabold text-forest"><rb-accent-title [text]="t.growth"/>
                     <span class="rounded-full bg-sageTint text-sage px-2 py-1 text-xs" [title]="t.variation">{{growth}}</span>
                   </h2>
 <p class="text-xs text-sage">{{t.demo}}</p>
@@ -433,15 +433,15 @@
             <div #list class="scroll-mt-20 company-directory">
             <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
 <div class="phone mini-heading">
-  <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6H3zm1 0v10h16V10M9 20v-6h6v6"/></svg>{{expanded?t.companies:compact[2]}}</h2>
-  <button (click)="expanded=!expanded;clearCompanyFilters()">{{expanded?t.close:compact[3]}} ›</button>
+  <h2><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l2-6h14l2 6H3zm1 0v10h16V10M9 20v-6h6v6"/></svg><rb-accent-title [text]="expanded?t.companies:compact[2]"/></h2>
+  <button class="rb-create" (click)="expanded=!expanded;clearCompanyFilters()">{{expanded?t.close:compact[3]}} ›</button>
 </div>
 <label class="phone mini-search"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg>
 <input type="search" [placeholder]="compact[4]" [attr.aria-label]="t.search" [ngModel]="query()" (ngModelChange)="setSearch($event)">
 </label>
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <div>
-                  <h2 class="text-base font-extrabold text-forest">{{t.companies}}</h2>
+                  <h2 class="text-base font-extrabold text-forest"><rb-accent-title [text]="t.companies"/></h2>
 
                 </div>
 
@@ -459,7 +459,7 @@
   <article>
     <div class="identity">
       <span class="company-icon"><svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20M3 16a9 9 0 0 1 18 0M12 7V5M11 5h2M14 18q4 4 7 2"/></svg></span>
-      <div><h3>{{c.name}}</h3><p>{{c.slug}}</p></div>
+      <div><h3><rb-accent-title [text]="c.name"/></h3><p>{{c.slug}}</p></div>
       <span class="state" [class.warn]="c.status==='suspended'">{{c.status==='active'?t.on:t.off}}</span>
     </div>
     <div class="metadata">
@@ -529,7 +529,7 @@
           </div>
 <section #audit class="scroll-mt-28 desktop-activity rounded-2xl bg-ivory border border-stoneLine p-4 sm:p-5">
   <div class="flex justify-between items-center gap-2">
-    <h2 class="font-extrabold">{{t.audit}}</h2>
+    <h2 class="font-extrabold"><rb-accent-title [text]="t.audit"/></h2>
     <button class="text-xs font-bold text-sage" [disabled]="loading() || saving()" (click)="refresh()">{{t.refresh}}</button>
   </div>
   @for(event of overview()?.recentAudit; track event.id){
@@ -542,7 +542,7 @@
 </section>
           <aside class="desktop-side lg:col-span-4 space-y-4 sm:space-y-5">
             <div class="desktop-activity-card rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
-              <div class="flex items-center justify-between gap-2"><h2 class="text-base font-extrabold text-forest">{{t.activity}}</h2><button class="text-xs font-bold text-terracotta" (click)="audit.scrollIntoView()">{{t.viewAll}} →</button></div>
+              <div class="flex items-center justify-between gap-2"><h2 class="text-base font-extrabold text-forest"><rb-accent-title [text]="t.activity"/></h2><button class="text-xs font-bold text-terracotta" (click)="audit.scrollIntoView()">{{t.viewAll}} →</button></div>
               <div class="activity-list">
               @for(event of overview()?.recentAudit; track event.id){
                 <div class="audit-row">
@@ -567,7 +567,7 @@
             <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
               <div class="flex items-center justify-between gap-2 mb-3.5">
                 <div class="flex items-center gap-2">
-                  <h2 class="text-base font-extrabold text-forest">{{t.alerts}}</h2>
+                  <h2 class="text-base font-extrabold text-forest"><rb-accent-title [text]="t.alerts"/></h2>
                   <span class="h-5 min-w-[20px] px-1.5 rounded-full bg-terracotta text-white text-[11px] font-bold flex items-center justify-center">
                     3
                   </span>
@@ -605,7 +605,7 @@
             <!-- Suscripciones por plan -->
             <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs">
               <div class="flex items-center justify-between mb-4">
-                <h2 class="text-base font-extrabold text-forest">{{t.byPlan}}</h2>
+                <h2 class="text-base font-extrabold text-forest"><rb-accent-title [text]="t.byPlan"/></h2>
 <span class="text-xs">Demo · 124</span>
               </div>
 
@@ -646,7 +646,7 @@
             <!-- Estado de la plataforma -->
             <section class="rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5 shadow-2xs desktop-platform-card">
               <div class="flex items-center justify-between gap-2 mb-3.5">
-                <h2 class="text-base font-extrabold text-forest">{{t.platform}}</h2>
+                <h2 class="text-base font-extrabold text-forest"><rb-accent-title [text]="t.platform"/></h2>
                 <span class="inline-flex items-center gap-1 rounded-full bg-sageTint px-2.5 py-0.5 text-[11px] font-bold text-sage">
                   <span class="h-1.5 w-1.5 rounded-full bg-sage"></span>
 Demo
@@ -676,7 +676,7 @@ Demo
 
           <section class="dashboard-bottom grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
             <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
-              <div class="bottom-panel-heading"><h2>{{t.byPlan}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <div class="bottom-panel-heading"><h2><rb-accent-title [text]="t.byPlan"/></h2><span class="demo-badge">{{t.demo}}</span></div>
               <div class="plan-summary">
                 <div class="plan-donut"><span><strong>124</strong><small>{{t.total}}</small></span></div>
                 <div class="plan-legend">
@@ -687,7 +687,7 @@ Demo
               </div>
             </article>
             <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
-              <div class="bottom-panel-heading"><h2>{{t.topSubscribers}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <div class="bottom-panel-heading"><h2><rb-accent-title [text]="t.topSubscribers"/></h2><span class="demo-badge">{{t.demo}}</span></div>
               <ol class="top-company-list">
                 <li><span class="rank rank-first">1</span><span>Panadería El Trigal</span><b>68 {{t.active}}</b></li>
                 <li><span class="rank">2</span><span>Cafetería Brisas</span><b>36 {{t.active}}</b></li>
@@ -695,7 +695,7 @@ Demo
               </ol>
             </article>
             <article class="bottom-panel rounded-2xl bg-ivory border border-stoneLine/80 p-4 sm:p-5">
-              <div class="bottom-panel-heading"><h2>{{t.alerts}}</h2><span class="demo-badge">{{t.demo}}</span></div>
+              <div class="bottom-panel-heading"><h2><rb-accent-title [text]="t.alerts"/></h2><span class="demo-badge">{{t.demo}}</span></div>
               <div class="alert-sample"><span class="alert-icon">!</span><div><strong>{{t.alertTitle}}</strong><p>{{t.alertSample}}</p></div><span>›</span></div>
             </article>
           </section>

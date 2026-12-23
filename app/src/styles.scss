@@ -9,6 +9,7 @@
   --rb-color-green-soft: #E9EFEA;
   --rb-color-blue: #244A3B;
   --rb-color-orange: #C85A32;
+  --rb-color-orange-hover: #A74623;
   --rb-color-purple: #244A3B;
   --rb-color-red: #e5484d;
   --rb-color-red-soft: #fff0f0;
@@ -93,3 +94,56 @@ ion-modal.rb-modal {
 }
 ion-modal.rb-modal::part(backdrop) { background: #13221C; }
 ion-modal.rb-modal::part(content) { border: 1px solid #ddd5c7cc; }
+
+body :is(#modal-submit-btn, button.rb-create, button.copper-button,
+         button.floating-add, .filters button.primary.add,
+         rb-public-menu .picture > b, rb-public-menu .actions button:last-child,
+         rb-public-menu .basket button.primary) {
+  background: var(--rb-color-orange);
+  border-color: var(--rb-color-orange);
+  color: white;
+  font-weight: 700;
+  &:hover { background: var(--rb-color-orange-hover); }
+}
+
+@media screen {
+  body :is(.modal-backdrop, .overlay):has(> [role="dialog"]) {
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+  }
+  body dialog[open]:modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    max-height: min(92dvh, calc(100dvh - 24px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  body main.invite-page {
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  body main.invite-page .invite-modal {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  ion-modal.rb-modal {
+    align-items: center;
+    justify-content: center;
+  }
+
+  // Decorative accent only. Keep the existing success and danger styles.
+  body :is(dialog, .modal[role="dialog"], .invite-modal),
+  ion-modal.rb-modal::part(content) {
+    background-image: linear-gradient(var(--rb-color-orange), var(--rb-color-orange));
+    background-position: center top;
+    background-size: 44px 3px;
+    background-repeat: no-repeat;
+  }
+  body :is(dialog, [role="dialog"], ion-modal) :is(button, input, textarea, select, a):focus-visible {
+    outline: 2px solid var(--rb-color-orange);
+    outline-offset: 2px;
+  }
+}
