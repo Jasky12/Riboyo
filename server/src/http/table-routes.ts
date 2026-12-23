@@ -5,13 +5,18 @@ import { readCookie, SESSION_COOKIE } from "./cookies.ts";
 export function createPublicTableRouter(service: TableManagementService) {
   const r = Router(),
     limits = new Map<string, { until: number; count: number }>();
-  r.all("/public/tables/:qr/visit", (q, s) => {
+  r.all(["/public/tables/:qr/visit","/public/tables/:qr/menu"], (q, s) => {
     const now = Date.now(),
       ip = q.ip ?? "local";
     for (const [k, v] of limits) if (v.until <= now) limits.delete(k);
     const limit = limits.get(ip) ?? { until: now + 60000, count: 0 };
     limits.set(ip, limit);
     if (++limit.count > 90) return s.sendStatus(429);
+    if (typeof q.params.qr !== "string") return s.sendStatus(404);
+    if (/\/menu\/?$/i.test(q.path)) {
+      if (q.method !== "GET") return s.sendStatus(405);
+      return s.set("Cache-Control","no-store").json(service.publicMenu(q.params.qr));
+    }
     if (!["POST", "GET"].includes(q.method)) return s.sendStatus(405);
     const path = q.baseUrl + q.path;
     const { session, ...data } = service.guest(

@@ -191,6 +191,10 @@ export class MenuManagementService {
 
   publishedCatalog(sessionToken: string | undefined, requestedBranchId?: string, now = new Date()): MenuCatalog {
     const catalog = this.catalog(sessionToken, requestedBranchId);
+    return MenuManagementService.visible(catalog, now);
+  }
+
+  static visible(catalog: MenuCatalog, now: Date): MenuCatalog {
     const weekday = new Intl.DateTimeFormat('en-US', {
       weekday: 'short', timeZone: catalog.branch.timeZone
     }).format(now);

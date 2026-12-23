@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { MenuManagementService } from "./menu-management.service.ts";
 import { AuthService } from "./auth.service.ts";
 import { AppError } from "../domain/errors.ts";
 import type {
@@ -296,6 +297,25 @@ export class TableManagementService {
       endedAt: new Date().toISOString(),
     });
     this.sync(t);
+  }
+  publicMenu(qr: string, now = new Date()) {
+    const info = this.guest(qr);
+    const table = this.store.findTableByQr(qr)!;
+    const {companyId,branchId} = table;
+    const menus = this.store.listMenusForBranch(companyId,branchId);
+    const catalog = MenuManagementService.visible({
+      branch:this.store.getBranch(branchId)!, menus,
+      categories:this.store.listCategoriesForBranch(companyId,branchId),
+      products:this.store.listProductsForBranch(companyId,branchId)
+    }, now);
+    const products = menus.length && !catalog.menus.length ? [] : catalog.products.map(
+      ({id,categoryId,name,description,imageUrl,price,currency,translations,allergens,modifiers}) =>
+        ({id,categoryId,name,description,imageUrl,price,currency,translations,allergens,modifiers})
+    );
+    return {company:info.company,branch:info.branch,table:info.table,
+      subtitle:catalog.menus[0]?.description,products,
+      categories:catalog.categories.filter(c=>products.some(p=>p.categoryId===c.id))
+        .sort((a,b)=>a.sortOrder-b.sortOrder).map(({id,name})=>({id,name}))};
   }
   guest(qr: string, session?: string, join = false) {
     const raw = this.store.findTableByQr(qr);

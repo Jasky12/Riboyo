@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node --experimental-strip-types src/index.ts",
     "dev": "node --watch --experimental-strip-types src/index.ts",
-    "test": "node --experimental-strip-types --test tests/store.test.ts tests/http.test.ts tests/auth.test.ts tests/m02.test.ts tests/m03.test.ts tests/m04.test.ts tests/m05.test.ts tests/portal.test.ts",
+    "test": "node --experimental-strip-types --test tests/store.test.ts tests/http.test.ts tests/auth.test.ts tests/m02.test.ts tests/m03.test.ts tests/m04.test.ts tests/m05.test.ts tests/m06.test.ts tests/portal.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
