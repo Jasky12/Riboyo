@@ -324,7 +324,8 @@ export class TablesComponent {
   }
   matrix(k:string){
     const code = qr(0, 'M');
-    code.addData(location.origin + '/mesa/' + k);
+    const origin = document.querySelector<HTMLMetaElement>('meta[name="riboyo-public-origin"]')?.content;
+    code.addData((origin || location.origin) + '/mesa/' + encodeURIComponent(k));
     code.make();
     const n = code.getModuleCount(),
       canvas = document.createElement('canvas');

@@ -3,26 +3,28 @@ import { ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { I18nService } from '../i18n/i18n.service';
 import { copy } from './copy';
+import { PublicMenu } from './public-menu';
 @Component({
   standalone: true,
-  template: `<main>
-    <strong>Riboyo</strong>
-    @if (data(); as d) {
-      <h1>{{ d.company }}</h1>
-      <p>{{ d.branch }} · {{ d.table }}</p>
-      @if (d.until) {
-        <b>{{ l().session }} · {{ time(d.until) }}</b>
-      } @else {
-        <button (click)="load(true)">{{ l().join }}</button>
+  imports: [PublicMenu],
+  template: `<div class="menu-scroll">
+    <rb-public-menu />
+    <main>
+      @if (data(); as d) {
+        @if (d.until) {
+          <b>{{ l().session }} · {{ time(d.until) }}</b>
+        } @else {
+          <button (click)="load(true)">{{ l().join }}</button>
+        }
       }
-    }
-    @if (error()) {
-      <p role="alert">{{ l().expired }}</p>
-    }
-    <p>{{ l().notice }}</p>
-  </main>`,
+      @if (error()) {
+        <p role="alert">{{ l().expired }}</p>
+      }
+      <p>{{ l().notice }}</p>
+    </main>
+  </div>`,
   styles: [
-    'main{margin:10vh auto;padding:24px;text-align:center;background:#fbfaf7;color:#15251f;border-radius:18px;max-width:400px}button{background:#244b3b;color:white;padding:12px;border-radius:10px}',
+    ':host{display:block;height:100dvh;overflow:hidden;background:var(--rb-color-muted)}.menu-scroll{height:100%;overflow-y:auto}main{text-align:center;padding:12px 16px calc(100px + env(safe-area-inset-bottom,0px));font-size:14px}button{background:var(--rb-color-blue);color:white;padding:12px;border-radius:10px}',
   ],
 })
 export class Guest {
@@ -36,7 +38,10 @@ export class Guest {
   error = signal(false);
   constructor() {
     const timer = setInterval(() => this.load(), 10000);
-    const sub = this.route.params.subscribe(() => this.load());
+    const sub = this.route.params.subscribe(() => {
+      this.data.set(null);
+      this.load();
+    });
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
       sub.unsubscribe();
