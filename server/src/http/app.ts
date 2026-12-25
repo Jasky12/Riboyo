@@ -17,9 +17,11 @@ import { hashPassword, validatePassword } from '../security/password.ts';
 import { TableManagementService } from '../application/table-management.service.ts';
 import { createTableRouter, createPublicTableRouter } from './table-routes.ts';
 import { seedData, testSeedData } from '../fixtures/seed.js';
+import { WaiterService } from '../application/waiter.service.ts';
+import { createWaiterRouter } from './waiter-routes.ts';
 
 export function createApp(): Express {
-  const demoEnabled = process.env['RIBOYO_DEMO_DATA'] === '1';
+  const demoEnabled = allowsSimulation() && process.env['RIBOYO_DEMO_DATA'] === '1';
   const store = new MemoryStore((demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData);
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
@@ -27,6 +29,7 @@ export function createApp(): Express {
   const ownerService = new OwnerManagementService(authService, store);
   const menuService = new MenuManagementService(authService, store);
   const tableService = new TableManagementService(authService, store);
+  const waiterService = new WaiterService(authService,store);
   if (allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
@@ -51,6 +54,7 @@ export function createApp(): Express {
   app.use('/api', createMenuRouter(menuService));
   app.use('/api', createPublicTableRouter(tableService));
   app.use('/api', createTableRouter(tableService));
+  app.use('/api', createWaiterRouter(waiterService,tableService));
   app.use(notFound);
   app.use(errorHandler);
 

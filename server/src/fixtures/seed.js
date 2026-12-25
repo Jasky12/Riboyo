@@ -47,7 +47,7 @@ export const seedData = {
   users: [
     { id: 'user_demo_owner', email: 'owner.demo@riboyo.local', displayName: 'Owner Demo', companyId: 'company_001', status: 'active', preferredLocale: 'es', emailVerifiedAt: '2026-01-10T12:00:00.000Z', passwordHash: 'scrypt$16384$8$1$AHOH3xAEze3A8KjAOxy15Q$bkDleCdEejbtclmOpU2ZBQk-aPRux0yw8NbIeNVc-yuluoctsOCHbFKWoNRb0HpMasaDTWLl67VDQyokPECc-w', sessionVersion: 1, createdAt: '2026-01-10T12:00:00.000Z' },
     { id: 'user_demo_manager', email: 'gerente.demo@riboyo.local', displayName: 'Gerente Demo', companyId: 'company_001', status: 'active', preferredLocale: 'es', emailVerifiedAt: '2026-01-10T12:00:00.000Z', passwordHash: 'scrypt$16384$8$1$ZlDPw9bmARy7D1gATbfXAw$cZ3YriPbyx9OckaWKQi99J9amxY2Jo9vMEJHtOMGFax3m8Adzhv6bHEmHjPzql_GoSZK3Zk_pwTk_-CpMuse4Q', sessionVersion: 1, createdAt: '2026-01-10T12:00:00.000Z' },
-    { id: 'user_demo_waiter', email: 'mesero.demo@riboyo.local', displayName: 'Mesero Demo', companyId: 'company_001', status: 'active', preferredLocale: 'es', emailVerifiedAt: '2026-01-10T12:00:00.000Z', passwordHash: 'scrypt$16384$8$1$AHOH3xAEze3A8KjAOxy15Q$bkDleCdEejbtclmOpU2ZBQk-aPRux0yw8NbIeNVc-yuluoctsOCHbFKWoNRb0HpMasaDTWLl67VDQyokPECc-w', sessionVersion: 1, createdAt: '2026-01-10T12:00:00.000Z' },
+    { id: 'user_demo_waiter', email: 'mesero.demo@riboyo.local', displayName: 'Mesero Demo', companyId: 'company_001', status: 'active', preferredLocale: 'es', emailVerifiedAt: '2026-01-10T12:00:00.000Z', passwordHash: 'scrypt$16384$8$1$Fh44zr2pxZnWXh-V2sHsCA$TWDyavIp3xf4EPcMme6sQ07yIovG-TYZd5q9uvPMyvBLXmXbCiC2TN2sEWpsqJq_5SDGS5VN0gsZGzZLZObESA', sessionVersion: 1, createdAt: '2026-01-10T12:00:00.000Z' },
     { id: 'user_demo_admin', email: 'admin.demo@riboyo.local', displayName: 'Super Admin Demo', companyId: null, status: 'active', preferredLocale: 'es', emailVerifiedAt: '2026-01-10T12:00:00.000Z', passwordHash: 'scrypt$16384$8$1$uUmPvQ4a0dEBoeLOSJhwWQ$rBdKzikZpeEqmK0LZxXTpFSNPgcAmwua9kZrAwextTT3kbhLfkdKp4EYNlFAZrUsW0TEqpXY0Dpk50afHOoCkQ', sessionVersion: 1, createdAt: '2026-01-10T12:00:00.000Z' },
   ],
   roleAssignments: [
@@ -80,7 +80,23 @@ export const seedData = {
   sectors: [{ id: 'sector_001', companyId: 'company_001', branchId: 'branch_001', name: 'Salón principal', createdAt: '2026-01-10T12:00:00.000Z' }],
   tables: Array.from({ length: 12 }, (_, i) => ({ id: `table_${String(i + 1).padStart(3, '0')}`, companyId: 'company_001', branchId: 'branch_001', sectorId: 'sector_001', name: `Mesa ${String(i + 1).padStart(2, '0')}`, capacity: i % 3 === 0 ? 6 : 4, status: [2,7,9].includes(i) ? 'occupied_unassigned' : 'free', qrToken: `demo-qr-mesa-${String(i + 1).padStart(2, '0')}`, qrRevokedAt: null, activeVisitId: null, assignedUserId: [4,6,8,11].includes(i) ? 'user_demo_manager' : null })),
   visits: [],
+  orders: [],
 };
+
+// Pedidos de demostración compartidos por comensal y garzón.
+for (const [index,tableId] of ['table_001','table_002','table_003'].entries()) {
+  const table=seedData.tables.find(t=>t.id===tableId);
+  table.activeVisitId=`visit_demo_00${index+1}`;
+  table.status='occupied_unassigned';
+  table.assignedUserId=null;
+  seedData.visits.push({id:table.activeVisitId,companyId:table.companyId,branchId:table.branchId,tableId,token:`visit-token-demo-${index+1}`,startedAt:'2026-12-20T12:00:00.000Z',expiresAt:'2030-01-01T00:00:00.000Z',endedAt:null});
+}
+seedData.orders.push(...['table_001','table_002'].map((tableId,index)=>({id:`order_demo_00${index+1}`,companyId:'company_001',branchId:'branch_001',tableId,visitId:`visit_demo_00${index+1}`,status:'PENDING_CONFIRMATION',source:'guest',createdAt:'2026-12-20T12:05:00.000Z',updatedAt:'2026-12-20T12:05:00.000Z',waiterId:null,note:'',total:index?7500:6900,lines:[{productId:index?'product_002':'product_001',name:index?'Empanadas Italianas':'Bruschetta Clásica',imageUrl:'/qa-carta.png',quantity:1,unitPrice:index?7500:6900,extras:[],subtotal:index?7500:6900,station:'kitchen'}]})));
+seedData.users.push({...seedData.users.find(u=>u.id==='user_demo_waiter'),id:'user_demo_waiter_2',email:'mesero2.demo@riboyo.local',displayName:'Mesero Segundo'});
+seedData.roleAssignments.push({id:'role_demo_waiter_2',userId:'user_demo_waiter_2',companyId:'company_001',branchId:'branch_001',role:'waiter',actions:['read'],createdAt:'2026-01-10T12:00:00.000Z'});
+seedData.tables.find(t=>t.id==='table_003').assignedUserId='user_demo_waiter';
+seedData.tables.find(t=>t.id==='table_003').status='occupied_assigned';
+seedData.orders.push({id:'order_demo_003',companyId:'company_001',branchId:'branch_001',tableId:'table_003',visitId:'visit_demo_003',status:'READY',source:'guest',createdAt:'2026-12-20T12:00:00.000Z',updatedAt:'2026-12-20T12:30:00.000Z',waiterId:'user_demo_waiter',note:'',total:12900,lines:[{productId:'product_003',name:'Risotto de champiñones',imageUrl:'/qa-carta.png',quantity:1,unitPrice:12900,extras:[],subtotal:12900,station:'kitchen'}]});
 
 // Enriquecemos una sola vez los fixtures demo para que el menú público siempre tenga
 // fotografías, traducciones y complementos reproducibles entre reinicios.
@@ -103,5 +119,5 @@ export const testSeedData = {
   probes: [],
   companies: seedData.companies.map((company) => ({ ...company })),
   users: [], roleAssignments: [], sessions: [], recoveryChallenges: [], auditEvents: [], invitations: [],
-  menus: [], categories: [], products: [], sectors: [], tables: [], visits: [],
+  menus: [], categories: [], products: [], sectors: [], tables: [], visits: [], orders: [],
 };

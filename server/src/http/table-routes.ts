@@ -18,7 +18,7 @@ export function createPublicTableRouter(service: TableManagementService) {
       return s.set("Cache-Control","no-store").json(service.publicMenu(q.params.qr));
     }
     if (!["POST", "GET"].includes(q.method)) return s.sendStatus(405);
-    const path = q.baseUrl + q.path;
+    const path = `/api/public/tables/${encodeURIComponent(q.params.qr)}`;
     const { session, ...data } = service.guest(
       q.params.qr,
       readCookie(q, "rb_guest"),

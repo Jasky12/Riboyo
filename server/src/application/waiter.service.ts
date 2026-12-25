@@ -1,0 +1,83 @@
+import { AuthService } from './auth.service.ts';
+import { MemoryStore } from '../store/memory-store.ts';
+import { AppError } from '../domain/errors.ts';
+import type { DiningOrder, DiningTable } from '../domain/models.ts';
+import { TableManagementService } from './table-management.service.ts';
+
+const bad=(message='Invalid order')=>new AppError('INVALID_FIELD',400,message);
+const denied=()=>new AppError('AUTH_FORBIDDEN',403,'Denied');
+const conflict=()=>new AppError('CONFLICT',409,'Order or table changed');
+export class WaiterService {
+  private auth:AuthService;private store:MemoryStore;
+  constructor(auth:AuthService,store:MemoryStore){this.auth=auth;this.store=store;}
+  private context(token:string|undefined, branchId:string){
+    const c=this.auth.requireContext(token);
+    const branch=this.store.getBranch(branchId);
+    if(!branch||branch.companyId!==c.user.companyId||branch.status!=='active'||!c.roles.some(r=>r.branchId===branchId&&r.role==='waiter'))throw denied();
+    this.auth.requireBranchAction(c,branchId,'read');
+    return c;
+  }
+  dashboard(token:string|undefined,branchId:string){
+    const c=this.context(token,branchId),companyId=c.user.companyId!;
+    const tables=this.store.listTables(companyId,branchId);
+    const orders=this.store.listOrders(companyId,branchId).filter(o=>{const t=tables.find(t=>t.id===o.tableId);return (!t?.assignedUserId||t.assignedUserId===c.user.id)&&(o.status!=='REJECTED'||o.waiterId===c.user.id);});
+    const staff=this.store.listUsers().filter(u=>u.companyId===companyId&&u.status==='active'&&this.store.getRoleAssignmentsForUser(u.id).some(r=>r.branchId===branchId&&r.role==='waiter')).map(({id,displayName})=>({id,displayName}));
+    return {branch:this.store.getBranch(branchId),user:{id:c.user.id,displayName:c.user.displayName},tables,orders,staff};
+  }
+  private table(branchId:string,id:string):DiningTable{const t=this.store.getTable(id);if(!t||t.branchId!==branchId)throw denied();return t;}
+  private visit(t:DiningTable){const v=this.store.listVisits(t.companyId,t.branchId).find(v=>v.id===t.activeVisitId&&!v.endedAt&&Date.parse(v.expiresAt)>Date.now());if(!v)throw conflict();return v;}
+  create(token:string|undefined,branchId:string,input:unknown,source:'guest'|'waiter',qr?:string,guestSession?:string){
+    let waiterId:string|null=null;
+    if(source==='waiter')waiterId=this.context(token,branchId).user.id;
+    if(!input||typeof input!=='object')throw bad();
+    const data=input as {tableId?:unknown;lines?:unknown;note?:unknown};
+    if(typeof data.tableId!=='string'||!Array.isArray(data.lines)||data.lines.length<1||data.lines.length>30)throw bad();
+    const t=this.table(branchId,data.tableId),visit=this.visit(t);
+    if(source==='guest'&&(!qr||t.qrToken!==qr||!guestSession))throw denied();
+    const lines=data.lines.map(raw=>{
+      if(!raw||typeof raw!=='object')throw bad();
+      const line=raw as {productId?:unknown;quantity?:unknown;optionIds?:unknown};
+      const p=typeof line.productId==='string'?this.store.listProductsForBranch(t.companyId,branchId).find(p=>p.id===line.productId):undefined;
+      const menuPublished=this.store.listMenusForBranch(t.companyId,branchId).some(m=>m.published);
+      const localDay=new Intl.DateTimeFormat('en-US',{timeZone:this.store.getBranch(branchId)?.timeZone??'UTC',weekday:'short'}).format(new Date());
+      const weekday=({Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7} as Record<string,number>)[localDay];
+      if(!p||!menuPublished||!p.available||!p.published||(p.availableDays?.length&&!p.availableDays.includes(weekday))||!Number.isInteger(line.quantity)||Number(line.quantity)<1||Number(line.quantity)>99||!Array.isArray(line.optionIds))throw bad();
+      const ids=line.optionIds as unknown[];if(ids.some(x=>typeof x!=='string')||new Set(ids).size!==ids.length)throw bad();
+      const extras=p.modifiers.flatMap(g=>{const chosen=g.options.filter(o=>ids.includes(o.id));if(chosen.length<g.min||chosen.length>g.max)throw bad();return chosen;});
+      if(extras.length!==ids.length)throw bad();
+      const quantity=Number(line.quantity),unitPrice=p.price+extras.reduce((s,e)=>s+e.price,0);
+      return {productId:p.id,name:p.name,imageUrl:p.imageUrl,quantity,unitPrice,extras:extras.map(({id,name,price})=>({id,name,price})),subtotal:quantity*unitPrice,station:p.station};
+    });
+    const note=typeof data.note==='string'?data.note.trim().slice(0,300):'';
+    const order=this.store.createOrder({companyId:t.companyId,branchId,tableId:t.id,visitId:visit.id,status:'PENDING_CONFIRMATION',source,waiterId,note,lines,total:lines.reduce((s,l)=>s+l.subtotal,0)});
+    return order;
+  }
+  decide(token:string|undefined,branchId:string,id:string,decision:'approve'|'reject'){
+    const c=this.context(token,branchId),o=this.store.getOrder(id);
+    if(!o||o.branchId!==branchId||o.companyId!==c.user.companyId)throw denied();
+    if(o.status!=='PENDING_CONFIRMATION')throw conflict();
+    const t=this.table(branchId,o.tableId);this.visit(t);
+    if(o.waiterId&&o.waiterId!==c.user.id)throw denied();
+    if(t.assignedUserId&&t.assignedUserId!==c.user.id)throw denied();
+    if(decision==='approve'&&!t.assignedUserId)this.store.updateTable(t.id,{assignedUserId:c.user.id,status:'occupied_assigned'});
+    return this.store.updateOrder(id,{status:decision==='approve'?'CONFIRMED':'REJECTED',waiterId:c.user.id});
+  }
+  transfer(token:string|undefined,branchId:string,tableId:string,toUserId:string){
+    const c=this.context(token,branchId),t=this.table(branchId,tableId);this.visit(t);
+    if(t.assignedUserId!==c.user.id)throw denied();
+    const target=this.store.getUserById(toUserId);
+    if(!target||target.companyId!==c.user.companyId||target.status!=='active'||!this.store.getRoleAssignmentsForUser(toUserId).some(r=>r.branchId===branchId&&r.role==='waiter'))throw denied();
+    return this.store.updateTable(t.id,{assignedUserId:toUserId});
+  }
+  ready(token:string|undefined,branchId:string,id:string){const c=this.context(token,branchId),o=this.store.getOrder(id);if(!o||o.branchId!==branchId||o.waiterId!==c.user.id||o.status!=='READY')throw denied();return this.store.updateOrder(id,{status:'DELIVERED'});}
+  guestOrders(qr:string,session:string|undefined,tableService:{guest:(qr:string,session?:string)=>{until:number|null}}){
+    if(!session||!tableService.guest(qr,session).until)throw denied();
+    const t=this.store.findTableByQr(qr);if(!t)throw denied();
+    return this.store.listOrders(t.companyId,t.branchId).filter(o=>o.tableId===t.id&&o.visitId===t.activeVisitId);
+  }
+  createGuest(qr:string,session:string|undefined,input:unknown,tableService:TableManagementService){
+    if(!session||!tableService.guest(qr,session).until)throw denied();
+    const t=this.store.findTableByQr(qr);if(!t)throw denied();
+    return this.create(undefined,t.branchId,{...(input as object),tableId:t.id},'guest',qr,session);
+  }
+}
