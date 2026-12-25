@@ -38,6 +38,8 @@ import {
   styleUrl: './public-menu.scss',
 })
 export class PublicMenu {
+  private readonly http=inject(HttpClient);
+  private qr='';
   dialog = viewChild<ElementRef<HTMLDialogElement>>('detail');
   i = inject(I18nService);
   langs = Object.entries(languages);
@@ -66,7 +68,7 @@ export class PublicMenu {
     it:'Il tuo ordine|Modifica|Elimina|Note (facoltative)|Es. senza cipolla, allergie…|Invia ordine|Continua|Inviare ordine?|Il cameriere deve approvare prima di inviare in cucina.|Indietro|Conferma ordine|I miei ordini|Ordine|In attesa di approvazione|Totale confermato|In attesa|Torna al menu|Ordine vuoto|Salva|Totale'
   })[this.i.locale()].split('|'));
   instructions = signal('');
-submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string; id: string; status: 'PENDING_CONFIRMATION' | 'CONFIRMED'; total: number; createdAt: string }>>([]);
+submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string; id: string; status: string; total: number; createdAt: string }>>([]);
   cartCount = computed(() => this.order().reduce((total, line) => total + line.quantity, 0));
   summary = computed(() => this.order().flatMap(line => {
     const product = this.menu()?.products.find(p => p.id === line.productId);
@@ -76,8 +78,8 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     return [{product, extras, subtotal, quantity: line.quantity}];
   }));
   total = computed(() => this.summary().reduce((sum, line) => sum + line.subtotal, 0));
-  confirmedTotal = computed(() => this.submitted().filter(x => x.status === 'CONFIRMED').reduce((s, x) => s + x.total, 0));
-  pendingTotal = computed(()=>this.submitted().reduce((sum,o)=>sum+o.total,0)-this.confirmedTotal());
+  confirmedTotal = computed(() => this.submitted().filter(x => ['CONFIRMED','PREPARING','READY','DELIVERED'].includes(x.status)).reduce((s, x) => s + x.total, 0));
+  pendingTotal = computed(()=>this.submitted().filter(x=>x.status==='PENDING_CONFIRMATION').reduce((sum,o)=>sum+o.total,0));
   groups = computed(() => {
     const m = this.menu();
     return (
@@ -93,6 +95,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     );
   });
   constructor() {
+    timer(0,5000).pipe(takeUntilDestroyed()).subscribe(()=>this.refreshOrders());
     effect(() => {
       if (!this.selected()) this.dialog()?.nativeElement.close();
     });
@@ -107,10 +110,11 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
       iceCreamOutline,
       locationOutline,
     });
-    const http = inject(HttpClient);
+    const http = this.http;
     inject(ActivatedRoute)
       .params.pipe(
         switchMap(({ qr }) => {
+          this.qr=qr;
           this.order.set([]); this.instructions.set(""); this.submitted.set([]); this.historyOpen.set(false);
           this.menu.set(null);
           this.filter.set('');
@@ -130,7 +134,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
       .subscribe((m) => {
         this.failed.set(!m);
         this.menu.set(m);
-        if (m) this.order.update(lines => lines.filter(line => m.products.some(p => p.id === line.productId)));
+        if (m) {this.order.update(lines => lines.filter(line => m.products.some(p => p.id === line.productId)));this.refreshOrders();}
         if (!m?.categories.some((c) => c.id === this.filter())) this.filter.set('');
         const p = this.selected();
         if (p && JSON.stringify(p) !== JSON.stringify(m?.products.find((x) => x.id === p.id)))
@@ -207,9 +211,12 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
   }
   confirmOrder() {
     if (!this.order().length) return;
-    this.submitted.update(items => [{ lines:this.summary(), note:this.instructions(), id:String(items.length+1).padStart(3,'0'), status: 'PENDING_CONFIRMATION', total: this.total(), createdAt: new Date().toTimeString() }, ...items]);
-    this.order.set([]); this.instructions.set(''); this.historyOpen.set(true);
+    const url='/api/public/tables/'+encodeURIComponent(this.qr);
+    const submit=()=>this.http.post<{id:string}>(url+'/orders',{lines:this.order(),note:this.instructions()},{withCredentials:true}).subscribe({next:()=>{this.order.set([]);this.instructions.set('');this.historyOpen.set(true);this.refreshOrders();},error:()=>this.failed.set(true)});
+    this.http.post(url+'/visit',{}, {withCredentials:true}).subscribe({next:submit,error:()=>this.failed.set(true)});
   }
+  refreshOrders(){if(!this.qr||!this.menu())return;this.http.get<Array<{id:string;status:string;note:string;total:number;createdAt:string;lines:Array<{productId:string;quantity:number;subtotal:number;extras:Array<{id:string;name:string;price:number}>}>}>>('/api/public/tables/'+encodeURIComponent(this.qr)+'/orders',{withCredentials:true}).subscribe({next:orders=>{const products=this.menu()!.products;this.submitted.set(orders.map(o=>({id:o.id,status:o.status,note:o.note,total:o.total,createdAt:o.createdAt,lines:o.lines.flatMap(l=>{const product=products.find(p=>p.id===l.productId);return product?[{product,quantity:l.quantity,subtotal:l.subtotal,extras:l.extras}]:[]})})).reverse());},error:()=>{}});}
+  statusText(status:string){const labels:{[key:string]:string[]}={PENDING_CONFIRMATION:['Pendiente de aprobación','Pending approval','En attente de validation','Ap tann apwobasyon','Aguardando aprovação','In attesa di approvazione'],CONFIRMED:['Confirmado','Confirmed','Confirmé','Konfime','Confirmado','Confermato'],REJECTED:['Rechazado','Rejected','Refusé','Refize','Rejeitado','Rifiutato'],PREPARING:['En preparación','Preparing','En préparation','Ap prepare','Em preparo','In preparazione'],READY:['Listo','Ready','Prêt','Pare','Pronto','Pronto'],DELIVERED:['Entregado','Delivered','Livré','Livre','Entregue','Consegnato']};return labels[status]?.[['es','en','fr','ht','pt','it'].indexOf(this.i.locale())]??status;}
   count(g: Product['modifiers'][number]) {
     return g.options.filter((o) => this.choices().includes(o.id)).length;
   }

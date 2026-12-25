@@ -32,3 +32,7 @@ export const ownerGuard: CanActivateFn = () => {
   const router = inject(Router);
   return auth.load().pipe(map((profile) => profile?.roles.some((role) => role.role === 'owner' || role.role === 'branch_admin') && profile.permissions.includes('company:read') ? true : router.parseUrl('/')));
 };
+export const waiterGuard: CanActivateFn = () => {
+  const auth=inject(AuthService),router=inject(Router);
+  return auth.load().pipe(map(profile=>profile?.roles.some(role=>role.role==='waiter')?true:router.parseUrl('/')));
+};

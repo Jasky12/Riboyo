@@ -22,7 +22,7 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.profile() !== null);
 
   workspace(profile: AuthProfile): string {
-    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : profile.roles.some(role => role.role === 'owner' || role.role === 'branch_admin') ? '/owner' : '/private';
+    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : profile.roles.some(role => role.role === 'owner' || role.role === 'branch_admin') ? '/owner' : profile.roles.some(role=>role.role==='waiter')?'/waiter':'/private';
   }
 
   load(): Observable<AuthProfile | null> {

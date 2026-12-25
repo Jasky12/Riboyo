@@ -49,7 +49,7 @@
       @for(o of submitted();track o.id){
         <article>
           <div class="pair"><strong>{{w[12]}} #{{o.id}}</strong>{{o.createdAt.slice(0,5)}}</div>
-          <b class="waiting"><ion-icon name="hourglass-outline"/>{{w[13]}}</b>
+          <b class="waiting"><ion-icon name="hourglass-outline"/>{{statusText(o.status)}}</b>
           @for(line of o.lines;track $index){
             <div class="receipt">
               <div class="picture"><ng-container *ngTemplateOutlet="photoTemplate; context: {$implicit:line.product}"/></div>
