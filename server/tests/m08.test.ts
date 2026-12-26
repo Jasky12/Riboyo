@@ -34,3 +34,19 @@ test('M08 rejects cross company access, second waiter and unconfirmed kitchen ro
  assert.throws(()=>x.service.decide(b.token,'branch_001',next.id,'approve'),{code:'AUTH_FORBIDDEN'});
  assert.equal(x.service.decide(a.token,'branch_001',next.id,'reject').status,'REJECTED');
 });
+test('M09 mixed order, partial delivery and station isolation',()=>{
+ const {store,service,user}=setup(), w=user('mixed@example.com'), b='branch_001', id='order_demo_007';
+ store.updateOrder(id,{waiterId:w.id});
+ const step=(s:'kitchen'|'bar',a:'start'|'ready')=>service.stationTransition(w.token,b,id,s,a);
+ assert.throws(()=>step('bar','ready'));
+ assert.throws(()=>service.stationDashboard(w.token,'branch_002','kitchen'));
+ assert.throws(()=>service.stationTransition(w.token,b,'order_demo_001','kitchen','start'));
+ step('bar','start');step('bar','ready');
+ assert.throws(()=>service.serveLines(w.token,b,id,[0]));
+ service.serveLines(w.token,b,id,[1]);
+ assert.throws(()=>service.serveLines(w.token,b,id,[1]));
+ assert.ok(!service.stationDashboard(w.token,b,'bar').orders.some(o=>o.id===id));
+ step('kitchen','start');step('kitchen','ready');
+ service.ready(w.token,b,id);
+ assert.equal(store.getOrder(id)?.status,'DELIVERED');
+});
