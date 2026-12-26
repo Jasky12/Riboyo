@@ -128,8 +128,9 @@ export type TableStatus = 'free' | 'occupied_unassigned' | 'occupied_assigned';
 export interface DiningSector { id: string; companyId: string; branchId: string; name: string; createdAt: string; }
 export interface DiningTable { id: string; companyId: string; branchId: string; sectorId: string; name: string; capacity: number; status: TableStatus; qrToken: string; qrRevokedAt: string | null; activeVisitId: string | null; assignedUserId: string | null; }
 export interface DiningVisit { id: string; companyId: string; branchId: string; tableId: string; token: string; startedAt: string; expiresAt: string; endedAt: string | null; }
-export type OrderStatus = 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'REJECTED' | 'PREPARING' | 'READY' | 'DELIVERED';
-export interface DiningOrder { id:string; companyId:string; branchId:string; tableId:string; visitId:string; status:OrderStatus; source:'guest'|'waiter'; createdAt:string; updatedAt:string; waiterId:string|null; note:string; total:number; lines:Array<{productId:string;name:string;imageUrl:string|null;quantity:number;unitPrice:number;extras:Array<{id:string;name:string;price:number}>;subtotal:number;station:'kitchen'|'bar'}>; }
+export type OrderStatus = 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'REJECTED' | 'PREPARING' | 'READY' | 'DELIVERED' | 'SERVED';
+export type PreparationStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED';
+export interface DiningOrder { id:string; companyId:string; branchId:string; tableId:string; visitId:string; status:OrderStatus; source:'guest'|'waiter'; createdAt:string; updatedAt:string; waiterId:string|null; note:string; total:number; lines:Array<{productId:string;name:string;imageUrl:string|null;quantity:number;unitPrice:number;extras:Array<{id:string;name:string;price:number}>;subtotal:number;station:'kitchen'|'bar'; prepStatus?:PreparationStatus}>; }
 
 export interface Probe {
   id: string;

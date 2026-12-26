@@ -18,7 +18,7 @@ export class MemoryStore {
   listOrders(companyId:string,branchId:string):DiningOrder[]{return clone((this.data.orders??[]).filter(o=>o.companyId===companyId&&o.branchId===branchId));}
   getOrder(id:string):DiningOrder|undefined{const o=this.data.orders?.find(x=>x.id===id);return o?clone(o):undefined;}
   createOrder(input:Omit<DiningOrder,'id'|'createdAt'|'updatedAt'>):DiningOrder{const now=new Date().toISOString();const o={...input,id:this.newId('order'),createdAt:now,updatedAt:now};this.data.orders!.push(o);return clone(o);}
-  updateOrder(id:string,patch:Partial<Pick<DiningOrder,'status'|'waiterId'>>):DiningOrder{const o=this.data.orders?.find(x=>x.id===id);if(!o)throw new Error('Order not found');Object.assign(o,patch,{updatedAt:new Date().toISOString()});return clone(o);}
+  updateOrder(id:string,patch:Partial<Pick<DiningOrder,'status'|'waiterId'|'lines'>>):DiningOrder{const o=this.data.orders?.find(x=>x.id===id);if(!o)throw new Error('Order not found');Object.assign(o,patch,{updatedAt:new Date().toISOString()});return clone(o);}
 
   getCompany(companyId: string): Company | undefined {
     const company = this.data.companies.find((item) => item.id === companyId);

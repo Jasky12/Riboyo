@@ -1,7 +1,7 @@
 import { AuthService } from './auth.service.ts';
 import { MemoryStore } from '../store/memory-store.ts';
 import { AppError } from '../domain/errors.ts';
-import type { DiningOrder, DiningTable } from '../domain/models.ts';
+import type { DiningOrder, DiningTable, PreparationStatus } from '../domain/models.ts';
 import { TableManagementService } from './table-management.service.ts';
 
 const bad=(message='Invalid order')=>new AppError('INVALID_FIELD',400,message);
@@ -67,9 +67,54 @@ export class WaiterService {
     if(t.assignedUserId!==c.user.id)throw denied();
     const target=this.store.getUserById(toUserId);
     if(!target||target.companyId!==c.user.companyId||target.status!=='active'||!this.store.getRoleAssignmentsForUser(toUserId).some(r=>r.branchId===branchId&&r.role==='waiter'))throw denied();
+    for(const order of this.store.listOrders(t.companyId,branchId)){
+      if(order.visitId===t.activeVisitId && order.tableId===t.id && !['REJECTED','DELIVERED'].includes(order.status)) this.store.updateOrder(order.id,{waiterId:toUserId});
+    }
     return this.store.updateTable(t.id,{assignedUserId:toUserId});
   }
-  ready(token:string|undefined,branchId:string,id:string){const c=this.context(token,branchId),o=this.store.getOrder(id);if(!o||o.branchId!==branchId||o.waiterId!==c.user.id||o.status!=='READY')throw denied();return this.store.updateOrder(id,{status:'DELIVERED'});}
+  ready(token:string|undefined,branchId:string,id:string){
+    this.context(token,branchId);
+    const o=this.store.getOrder(id);
+    if(!o||o.status!=='READY')throw denied();
+    return this.serveLines(token,branchId,id,o.lines.flatMap((l,i)=>l.prepStatus==='SERVED'?[]:[i]));
+  }
+  private saveLines(id:string,lines:DiningOrder['lines']){
+    const status=lines.every(l=>l.prepStatus==='SERVED')?'DELIVERED':
+      lines.every(l=>l.prepStatus==='READY'||l.prepStatus==='SERVED')?'READY':'PREPARING';
+    return this.store.updateOrder(id,{lines,status});
+  }
+  private stationContext(token:string|undefined,branchId:string,station:'kitchen'|'bar'){
+    const c=this.auth.requireContext(token),branch=this.store.getBranch(branchId);
+    if(!branch||branch.companyId!==c.user.companyId||branch.status!=='active')throw denied();
+    if(!c.roles.some(r=>r.branchId===branchId&&(r.role===station||r.role==='waiter')))throw denied();
+    this.auth.requireBranchAction(c,branchId,'read');
+    return c;
+  }
+  stationDashboard(token:string|undefined,branchId:string,station:'kitchen'|'bar'){
+    const c=this.stationContext(token,branchId,station),orders=this.store.listOrders(c.user.companyId!,branchId)
+      .filter(o=>!['PENDING_CONFIRMATION','REJECTED','DELIVERED','SERVED'].includes(o.status))
+      .map(o=>({...o,lines:o.lines.filter(line=>line.station===station&&line.prepStatus!=='SERVED'),tableName:this.store.getTable(o.tableId)?.name,waiterName:o.waiterId?this.store.getUserById(o.waiterId)?.displayName:null})).filter(o=>o.lines.length);
+    return {branch:this.store.getBranch(branchId),station,orders};
+  }
+  stationTransition(token:string|undefined,branchId:string,id:string,station:'kitchen'|'bar',action:'start'|'ready'){
+    const c=this.stationContext(token,branchId,station),o=this.store.getOrder(id);
+    if(action!=='start'&&action!=='ready')throw bad('Invalid preparation action');
+    if(!o||o.branchId!==branchId||['PENDING_CONFIRMATION','REJECTED','DELIVERED','SERVED'].includes(o.status))throw denied();
+    if(o.companyId!==c.user.companyId)throw denied();
+    const target:PreparationStatus=action==='start'?'PREPARING':'READY';
+    const expected=action==='start'?'PENDING':'PREPARING';
+    const group=o.lines.filter(l=>l.station===station&&l.prepStatus!=='SERVED');
+    if(!group.length||group.some(l=>(l.prepStatus??'PENDING')!==expected))throw conflict();
+    this.saveLines(id,o.lines.map(l=>l.station===station&&l.prepStatus!=='SERVED'?{...l,prepStatus:target}:l));
+    return {id,station,prepStatus:target};
+  }
+  serveLines(token:string|undefined,branchId:string,id:string,lineIndexes:number[]){
+    const c=this.context(token,branchId),o=this.store.getOrder(id);
+    if(!o||o.companyId!==c.user.companyId||o.branchId!==branchId||o.waiterId!==c.user.id||!['READY','PREPARING'].includes(o.status))throw denied();
+    if(!Array.isArray(lineIndexes)||!lineIndexes.length||new Set(lineIndexes).size!==lineIndexes.length)throw bad();
+    if(lineIndexes.some(i=>!Number.isInteger(i)||o.lines[i]?.prepStatus!=='READY'))throw conflict();
+    return this.saveLines(id,o.lines.map((l,i)=>lineIndexes.includes(i)?{...l,prepStatus:'SERVED'}:l));
+  }
   guestOrders(qr:string,session:string|undefined,tableService:{guest:(qr:string,session?:string)=>{until:number|null}}){
     if(!session||!tableService.guest(qr,session).until)throw denied();
     const t=this.store.findTableByQr(qr);if(!t)throw denied();
