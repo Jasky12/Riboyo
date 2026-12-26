@@ -21,9 +21,19 @@ export class AuthService {
   readonly loading = signal(false);
   readonly isAuthenticated = computed(() => this.profile() !== null);
 
-  workspace(profile: AuthProfile): string {
-    return profile.roles.some(role => role.role === 'super_admin') ? '/admin' : profile.roles.some(role => role.role === 'owner' || role.role === 'branch_admin') ? '/owner' : profile.roles.some(role=>role.role==='waiter')?'/waiter':'/private';
-  }
+ workspace(profile: AuthProfile): string {
+  const hasRole = (name: string) =>
+    profile.roles.some(role => role.role === name);
+
+  if (hasRole('super_admin')) return '/admin';
+  if (hasRole('owner')) return '/owner';
+  if (hasRole('branch_admin')) return '/owner';
+  if (hasRole('waiter')) return '/waiter';
+  if (hasRole('kitchen')) return '/kitchen';
+  if (hasRole('bar')) return '/bar';
+
+  return '/private';
+}
 
   load(): Observable<AuthProfile | null> {
     if (this.ready) return of(this.profile());

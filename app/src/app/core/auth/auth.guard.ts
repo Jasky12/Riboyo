@@ -36,3 +36,7 @@ export const waiterGuard: CanActivateFn = () => {
   const auth=inject(AuthService),router=inject(Router);
   return auth.load().pipe(map(profile=>profile?.roles.some(role=>role.role==='waiter')?true:router.parseUrl('/')));
 };
+export const stationGuard: CanActivateFn = () => {
+  const auth=inject(AuthService),router=inject(Router);
+  return auth.load().pipe(map(profile=>profile?.roles.some(role=>role.role==='waiter'||role.role==='kitchen'||role.role==='bar')?true:router.parseUrl('/')));
+};

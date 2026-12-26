@@ -1,10 +1,12 @@
+import { ActivatedRoute } from '@angular/router';
+import { KitchenComponent,labels } from '../kitchen/kitchen.component';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
 type Table={id:string;name:string;status:string;assignedUserId:string|null;qrToken:string};
-type Order={id:string;tableId:string;status:string;createdAt:string;total:number;waiterId:string|null;lines:Array<{name:string;quantity:number;subtotal:number;imageUrl:string|null}>};
+type Order={id:string;tableId:string;status:string;createdAt:string;total:number;waiterId:string|null;lines:Array<{name:string;quantity:number;prepStatus?:string;subtotal:number;imageUrl:string|null}>};
 type Dashboard={branch:{id:string;name:string};user:{id:string;displayName:string};tables:Table[];orders:Order[];staff:Array<{id:string;displayName:string}>};
 const copy={
 es:['Panel del Garzón','Gestiona tus mesas y pedidos en tiempo real.','Mis mesas','Pedidos en seguimiento','Nuevos pedidos','En preparación','Listos para entregar','Libre','Ocupada','En espera','Nuevo pedido','Aprobar','Rechazar','¿Aprobar pedido?','¿Rechazar pedido?','Cancelar','Sí, aprobar','Sí, rechazar','Transferir mesa','Nuevo responsable','Confirmar transferencia','Notificaciones','Entregado','Inicio','Mesas','Pedidos','Entregas','Mi turno','Cerrar sesión','Mesa','Total','Ver detalle','Cerrar','Sin pedidos pendientes','Sin mesas asignadas','Todos','Pendientes','Preparación','Listos','Pedido manual','Producto','Cantidad','Registrar pedido','Confirmar pedido manual','Idioma'],
@@ -14,20 +16,34 @@ ht:['Panèl sèvè','Jere tab ak kòmann ou yo.','Tab mwen yo','Kòmann yo','Nou
 pt:['Painel do garçom','Gerencie mesas e pedidos em tempo real.','Minhas mesas','Pedidos em acompanhamento','Novos pedidos','Em preparo','Prontos para entregar','Livre','Ocupada','Aguardando','Novo pedido','Aprovar','Rejeitar','Aprovar pedido?','Rejeitar pedido?','Cancelar','Sim, aprovar','Sim, rejeitar','Transferir mesa','Novo responsável','Confirmar transferência','Notificações','Entregue','Início','Mesas','Pedidos','Entregas','Meu turno','Sair','Mesa','Total','Ver detalhes','Fechar','Sem pedidos pendentes','Sem mesas atribuídas','Todos','Pendentes','Preparo','Prontos','Pedido manual','Produto','Quantidade','Registrar pedido','Confirmar pedido manual','Idioma'],
 it:['Pannello cameriere','Gestisci tavoli e ordini in tempo reale.','I miei tavoli','Ordini in corso','Nuovi ordini','In preparazione','Pronti da servire','Libero','Occupato','In attesa','Nuovo ordine','Approva','Rifiuta','Approvare ordine?','Rifiutare ordine?','Annulla','Sì, approva','Sì, rifiuta','Trasferisci tavolo','Nuovo responsabile','Conferma trasferimento','Notifiche','Consegnato','Home','Tavoli','Ordini','Consegne','Il mio turno','Esci','Tavolo','Totale','Dettagli','Chiudi','Nessun ordine in attesa','Nessun tavolo assegnato','Tutti','In attesa','Preparazione','Pronti','Ordine manuale','Prodotto','Quantità','Registra ordine','Conferma ordine manuale','Lingua']
 };
-@Component({standalone:true,selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
+@Component({standalone:true,imports:[KitchenComponent],selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
 export class WaiterComponent{
  readonly http=inject(HttpClient);readonly auth=inject(AuthService);readonly i=inject(I18nService);readonly router=inject(Router);
  readonly t=computed(()=>copy[this.i.locale()]);readonly dashboard=signal<Dashboard|null>(null);readonly selected=signal<Order|null>(null);readonly decision=signal<'approve'|'reject'|null>(null);readonly notice=signal(false);readonly tab=signal<'home'|'tables'|'orders'|'ready'>('home');readonly filter=signal('all');readonly error=signal('');readonly transferTable=signal<Table|null>(null);readonly transferUser=signal('');
  readonly pending=computed(()=>this.dashboard()?.orders.filter(o=>o.status==='PENDING_CONFIRMATION')??[]);
+ readonly route=inject(ActivatedRoute);
+ readonly station=this.route.snapshot.routeConfig?.path!=='waiter';
+ readonly connected=signal(false);
+ readonly k=computed(()=>labels[this.i.locale()]);
+ readonly readyOrders=computed(()=>this.dashboard()?.orders.filter(o=>o.lines.some(l=>l.prepStatus==='READY'))??[]);
+ go(tab:'home'|'orders'|'tables'|'ready'){
+   if(this.station)this.router.navigate(['/waiter'],{queryParams:{tab}});
+   else {this.tab.set(tab);this.filter.set('all');this.notice.set(false)}
+ }
+ serve(o:Order,index:number){
+   this.http.post('/api/waiter/'+this.branchId+'/orders/'+o.id+'/serve-lines',{lineIndexes:[index]},{withCredentials:true})
+    .subscribe({next:()=>{this.selected.set(null);this.reload()},error:()=>this.error.set(this.t()[26]+' ⚠')});
+ }
+ readonly homePanel=signal<'tables'|'orders'>('tables');
  drawer=false;
  roleName(){return ({es:'Garzón',en:'Waiter',fr:'Serveur',ht:'Sèvè',pt:'Garçom',it:'Cameriere'})[this.i.locale()];}
- readonly visibleOrders=computed(()=>{const all=this.dashboard()?.orders??[];if(this.tab()==='ready')return all.filter(o=>o.status==='READY');return all.filter(o=>this.filter()==='all'||o.status===this.filter());});
+ readonly visibleOrders=computed(()=>{const all=this.dashboard()?.orders??[];if(this.tab()==='ready')return this.readyOrders();return all.filter(o=>this.filter()==='all'||o.status===this.filter());});
  readonly myTables=computed(()=>this.dashboard()?.tables.filter(t=>t.assignedUserId===this.dashboard()?.user.id||t.status==='free'||t.status==='occupied_unassigned')??[]);
- readonly activeNotice=computed(()=>this.notice()?this.pending()[0]??null:null);
+ readonly activeNotice=computed(()=>!this.station&&this.notice()?this.pending()[0]??null:null);
  readonly manualOpen=signal(false);readonly manualTable=signal('');readonly manualProduct=signal('');readonly manualQty=signal(1);readonly manualProducts=signal<Array<{id:string;name:string;price:number}>>([]);
- private timer:ReturnType<typeof setInterval>;branchId='';
- constructor(){this.branchId=this.auth.profile()?.activeBranchId??this.auth.profile()?.branches[0]?.id??'';this.reload();this.timer=setInterval(()=>this.reload(),5000);inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));}
- reload(){if(!this.branchId)return;this.http.get<Dashboard>(`/api/waiter/${this.branchId}/dashboard`,{withCredentials:true}).subscribe({next:d=>{const prev=this.dashboard()?.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length??0;this.dashboard.set(d);if(d.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length>prev)this.notice.set(true);},error:()=>this.error.set('No se pudo actualizar el panel.')});}
+ private timer!:ReturnType<typeof setInterval>;branchId='';
+ constructor(){const tab=this.route.snapshot.queryParamMap.get('tab');if(tab==='tables'||tab==='orders'||tab==='ready')this.tab.set(tab);if(this.station&&!this.auth.profile()?.roles.some(r=>r.role==='waiter'))return;this.branchId=this.auth.profile()?.activeBranchId??this.auth.profile()?.branches[0]?.id??'';this.reload();this.timer=setInterval(()=>this.reload(),5000);inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));}
+ reload(){if(!this.branchId)return;this.http.get<Dashboard>(`/api/waiter/${this.branchId}/dashboard`,{withCredentials:true}).subscribe({next:d=>{const prev=this.dashboard()?.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length??0;this.dashboard.set(d);if(!this.station&&!this.selected()&&!this.manualOpen()&&!this.transferTable()&&this.tab()==='home'&&d.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length>prev)this.notice.set(true);},error:()=>this.error.set('No se pudo actualizar el panel.')});}
  select(o:Order){this.selected.set(o);this.notice.set(false);}
  act(){const o=this.selected(),decision=this.decision();if(!o||!decision)return;this.http.post(`/api/waiter/${this.branchId}/orders/${o.id}/decision`,{decision},{withCredentials:true}).subscribe({next:()=>{this.selected.set(null);this.decision.set(null);this.reload();},error:()=>{this.decision.set(null);this.error.set('El pedido cambió o no tienes permiso.');this.reload();}});}
  deliver(o:Order){this.http.post(`/api/waiter/${this.branchId}/orders/${o.id}/deliver`,{},{withCredentials:true}).subscribe({next:()=>this.reload(),error:()=>this.error.set('No autorizado.')});}

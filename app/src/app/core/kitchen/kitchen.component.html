@@ -1,0 +1,19 @@
+<h1><svg viewBox="0 0 24 24"><path d="M5 16a5 5 0 0 1 2-10 6 6 0 0 1 10 0 5 5 0 0 1 2 10v5H5ZM5 18h14"/></svg>{{station()==='bar'?l().bar:l().title}}</h1>
+<div class="choice"><b>{{board()?.branch?.name}}</b><select [attr.aria-label]="l().title" (change)="choose($any($event.target).value)">@for(f of filters;track f){<option [value]="f" [selected]="filter()===f">{{l()[f]}}</option>}</select></div>
+<nav>@for(f of filters;track f){<button [class.on]="filter()===f" (click)="choose(f)"><svg viewBox="0 0 24 24"><path [attr.d]="icons[f]"/></svg>{{l()[f]}}</button>}</nav>
+@if(error()){<p role="alert">{{error()}}</p>}
+<div class="tabs">@for(key of keys;track key){<button [class.on]="tab()===key" (click)="tab.set(key)">{{l()[key]}} <em>{{columns()[key].length}}</em></button>}</div>
+<div class="board">@for(key of keys;track key){
+<section [class.current]="tab()===key"><h2><svg viewBox="0 0 24 24"><path [attr.d]="icons[key]"/></svg>{{l()[key]}}<em>{{columns()[key].length}}</em></h2>
+@for(o of columns()[key];track o.id){
+<article [class.done]="key==='ready'">
+<header><strong>#{{o.id.replace('order_demo_','').slice(-6)}}</strong><time><svg viewBox="0 0 24 24"><path [attr.d]="icons.preparing"/></svg>{{age(o.createdAt)}} min</time></header>
+<div class="meta"><svg viewBox="0 0 24 24"><path d="M3 20 6 5h12l3 15M5 12h14"/></svg>{{o.tableName}} <svg viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM4 21a8 7 0 0 1 16 0Z"/></svg>{{l().waiter}}: {{o.waiterName}}</div>
+<div class="items"><div class="photo" [ngStyle]="photo(o.lines[0])">@if(!o.lines[0].imageUrl?.includes('qa-carta.png#')){<img [src]="o.lines[0].imageUrl||'/mesa-riboyo.png'" alt="">}</div>
+<div>@for(x of o.lines;track $index){<b>{{lineText(x)}}</b>@for(extra of x.extras;track $index){<div>+ {{extra.name}}</div>}}
+@if(o.note){<p><svg viewBox="0 0 24 24"><path d="M2 2h10l10 10-10 10L2 12ZM7 7h1"/></svg>{{o.note}}</p>}</div></div>
+@if(key==='ready'){<div class="wait"><svg viewBox="0 0 24 24"><path d="M2 18h20M4 15a8 8 0 0 1 16 0ZM12 7V4"/></svg>{{l().wait}}</div>}
+@else{<button class="on" (click)="transition(o,key==='pending'?'start':'ready')">{{key==='pending'?'▶ '+l().start:'✓ '+l().mark}}</button>}
+</article>}
+</section>}</div>
+@if(confirm();as o){<div class="veil" (keydown.escape)="confirm.set(null)"><div role="alertdialog" aria-modal="true" aria-labelledby="question"><h2 id="question">{{l().confirm}}</h2><div>{{message[i.locale()]}} · {{o.tableName}}</div><footer><button autofocus (click)="confirm.set(null)">{{l().cancel}}</button><button class="on" (click)="send(o,'ready')">{{l().yes}}</button></footer></div></div>}

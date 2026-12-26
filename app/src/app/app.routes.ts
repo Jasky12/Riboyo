@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, ownerGuard, permissionGuard, waiterGuard } from './core/auth/auth.guard';
+import { authGuard, ownerGuard, permissionGuard, waiterGuard, stationGuard } from './core/auth/auth.guard';
 import { superAdminGuard } from './core/auth/auth.guard';
 const loadProtected = () => import('./core/auth/protected-screen.component').then(m => m.ProtectedScreenComponent);
 
@@ -25,6 +25,8 @@ export const routes: Routes = [
   { path:'mesa/:qr',loadComponent:()=>import('./core/tables/guest').then(m=>m.Guest) },
   { path: 'owner/tables', loadComponent: () => import('./core/tables/tables.component').then(m => m.TablesComponent), canActivate: [ownerGuard], title: 'Riboyo · Mesas y QR' },
   { path: 'waiter', loadComponent: () => import('./core/waiter/waiter.component').then(m => m.WaiterComponent), canActivate: [waiterGuard], title: 'Riboyo · Garzón' },
+  { path: 'kitchen', loadComponent: () => import('./core/waiter/waiter.component').then(m => m.WaiterComponent), canActivate: [stationGuard], title: 'Riboyo · Cocina' },
+  { path: 'bar', loadComponent: () => import('./core/waiter/waiter.component').then(m => m.WaiterComponent), canActivate: [stationGuard], title: 'Riboyo · Bar' },
   { path: 'invite/:token', loadComponent: () => import('./core/owner/invitation-acceptance.component').then(m => m.InvitationAcceptanceComponent), title: 'Riboyo · Invitación' },
   {
     path: 'owner-access',
