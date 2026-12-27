@@ -1,8 +1,21 @@
 import { I18nService } from './core/i18n/i18n.service';
 import { DICTIONARIES } from './core/i18n/dictionaries';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 describe('Riboyo i18n foundation', () => {
+  const storage = new Map<string, string>();
+  beforeEach(() => {
+    storage.clear();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      },
+    });
+  });
+  afterEach(() => Reflect.deleteProperty(globalThis, 'localStorage'));
   it('exposes six locales and falls back to Spanish', () => {
     const service = new I18nService();
     expect(service.availableLocales()).toEqual(['es', 'en', 'fr', 'ht', 'pt', 'it']);
@@ -38,5 +51,14 @@ describe('Riboyo i18n foundation', () => {
     expect(spanish).not.toBe(english);
     expect(spanish.length).toBeGreaterThan(4);
     expect(english.length).toBeGreaterThan(4);
+  });
+
+  it('restores the persisted locale as the single active locale across all supported languages', () => {
+    for (const locale of ['es', 'en', 'fr', 'ht', 'pt', 'it'] as const) {
+      localStorage.setItem('riboyo-language-preference', locale);
+      const restored = new I18nService();
+      expect(restored.locale()).toBe(locale);
+      expect(restored.availableLocales()).toContain(restored.locale());
+    }
   });
 });

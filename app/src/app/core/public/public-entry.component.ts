@@ -41,7 +41,6 @@ export class PublicEntryComponent {
   toggleLangDropdown() { this.menu = !this.menu; }
   togglePillar(index: number) { this.expandedPillar = this.expandedPillar === index ? null : index; }
 
-  constructor() { this.auth.load().subscribe((profile) => { if (profile?.user.preferredLocale) this.i18n.setLocale(profile.user.preferredLocale); }); }
   get locales(): readonly LocaleCode[] { return this.i18n.availableLocales(); }
   open(mode: AuthModalMode): void {
     this.menu = false;

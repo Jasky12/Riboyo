@@ -14,10 +14,10 @@
       aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{t().tablesQr}}</span></a>}
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon>
     <span>{{t().orders}}</span></button>
-  <a (click)="mobileNav.set(false)" routerLink="/kitchen">
+  @if(canAccessOperations()){<a (click)="mobileNav.set(false)" routerLink="/kitchen">
     <ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon>
     <span>{{t().kitchen}}</span>
-  </a>
+  </a>}
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bar-chart-outline"></ion-icon>
     <span>{{t().reports}}</span></button>
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="settings-outline"></ion-icon>
@@ -55,7 +55,7 @@
         <label class="language-select"><svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <path d="M3.5 12h17M12 3c2.4 2.5 3.5 5.5 3.5 9s-1.1 6.5-3.5 9c-2.4-2.5-3.5-5.5-3.5-9S9.6 5.5 12 3Z" />
-          </svg><select [value]="i18n.locale()" (change)="setLocale($any($event.target).value)"
+          </svg><select [ngModel]="i18n.locale()" (ngModelChange)="setLocale($event)"
             aria-label="{{t().language}}">@for(code of i18n.availableLocales();track code){<option [value]="code">
               {{localeNames[code]}}</option>}</select></label>
         <button class="avatar" (click)="profileOpen.set(!profileOpen())"

@@ -33,10 +33,11 @@
     ><ion-icon name="globe-outline" /><select
       #language
       [attr.aria-label]="t()[14]"
-      (change)="lang(language.value)"
+      [ngModel]="i.locale()"
+      (ngModelChange)="lang($event)"
     >
       @for (a of langs; track a[0]) {
-        <option [value]="a[0]" [selected]="i.locale() === a[0]">{{ a[1] }}</option>
+        <option [value]="a[0]">{{ a[1] }}</option>
       }
     </select></label
   >

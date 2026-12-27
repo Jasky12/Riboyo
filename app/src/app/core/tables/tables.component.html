@@ -46,8 +46,8 @@
       <ng-container *ngTemplateOutlet="branch" />
       <label
         ><ion-icon name="globe-outline" /><select
-          [value]="i18n.locale()"
-          (change)="setLocale($any($event.target).value)"
+          [ngModel]="i18n.locale()"
+          (ngModelChange)="setLocale($event)"
         >
           @for (code of i18n.availableLocales(); track code) {
             <option [value]="code">{{ locales[code] }}</option>

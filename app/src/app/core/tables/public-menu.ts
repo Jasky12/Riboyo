@@ -1,6 +1,7 @@
 import { Billing } from '../billing';
 import { AccentTitle } from '../accent-title';
 import { Component, computed, inject, signal, viewChild, ElementRef, effect } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
@@ -34,7 +35,7 @@ import {
 @Component({
   selector: 'rb-public-menu',
   standalone: true,
-  imports: [Billing, AccentTitle, IonIcon, NgTemplateOutlet],
+  imports: [Billing, AccentTitle, IonIcon, NgTemplateOutlet, FormsModule],
   templateUrl: './public-menu.html',
   styleUrl: './public-menu.scss',
 })

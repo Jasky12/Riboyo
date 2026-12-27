@@ -2,6 +2,7 @@ import { Billing, Bill } from '../billing';
 import { ActivatedRoute } from '@angular/router';
 import { KitchenComponent,labels } from '../kitchen/kitchen.component';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
@@ -17,7 +18,7 @@ ht:['Panèl sèvè','Jere tab ak kòmann ou yo.','Tab mwen yo','Kòmann yo','Nou
 pt:['Painel do garçom','Gerencie mesas e pedidos em tempo real.','Minhas mesas','Pedidos em acompanhamento','Novos pedidos','Em preparo','Prontos para entregar','Livre','Ocupada','Aguardando','Novo pedido','Aprovar','Rejeitar','Aprovar pedido?','Rejeitar pedido?','Cancelar','Sim, aprovar','Sim, rejeitar','Transferir mesa','Novo responsável','Confirmar transferência','Notificações','Entregue','Início','Mesas','Pedidos','Entregas','Meu turno','Sair','Mesa','Total','Ver detalhes','Fechar','Sem pedidos pendentes','Sem mesas atribuídas','Todos','Pendentes','Preparo','Prontos','Pedido manual','Produto','Quantidade','Registrar pedido','Confirmar pedido manual','Idioma'],
 it:['Pannello cameriere','Gestisci tavoli e ordini in tempo reale.','I miei tavoli','Ordini in corso','Nuovi ordini','In preparazione','Pronti da servire','Libero','Occupato','In attesa','Nuovo ordine','Approva','Rifiuta','Approvare ordine?','Rifiutare ordine?','Annulla','Sì, approva','Sì, rifiuta','Trasferisci tavolo','Nuovo responsabile','Conferma trasferimento','Notifiche','Consegnato','Home','Tavoli','Ordini','Consegne','Il mio turno','Esci','Tavolo','Totale','Dettagli','Chiudi','Nessun ordine in attesa','Nessun tavolo assegnato','Tutti','In attesa','Preparazione','Pronti','Ordine manuale','Prodotto','Quantità','Registra ordine','Conferma ordine manuale','Lingua']
 };
-@Component({standalone:true,imports:[Billing,KitchenComponent],selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
+@Component({standalone:true,imports:[Billing,KitchenComponent,FormsModule],selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
 export class WaiterComponent{
  readonly http=inject(HttpClient);readonly auth=inject(AuthService);readonly i=inject(I18nService);readonly router=inject(Router);
  readonly t=computed(()=>copy[this.i.locale()]);readonly dashboard=signal<Dashboard|null>(null);readonly selected=signal<Order|null>(null);readonly decision=signal<'approve'|'reject'|null>(null);readonly notice=signal(false);readonly tab=signal<'home'|'tables'|'orders'|'ready'>('home');readonly filter=signal('all');readonly error=signal('');readonly transferTable=signal<Table|null>(null);readonly transferUser=signal('');
