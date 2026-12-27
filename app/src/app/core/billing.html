@@ -1,0 +1,224 @@
+@let w = words();
+@if (!qr()) {
+  <button class="entry" (click)="open('list')">
+    <svg viewBox="0 0 24 24"><path d="M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8m-8 4h8m-8 4h4" /></svg>
+    {{ w[20] }} · {{ requests().length }}
+  </button>
+} @else if (bill(); as b) {
+  <section>
+    @if (history()) {
+      <div class="tabs">
+        <button [class.on]="!all" (click)="all = false; shared.emit(false)">{{ w[3] }}</button
+        ><button [class.on]="all" (click)="all = true; shared.emit(true)">{{ w[4] }}</button>
+      </div>
+      @if (all) {
+        <ng-container [ngTemplateOutlet]="people" />
+      }
+      <div class="sum">
+        {{ all ? w[17] : w[5] }}
+        <strong>{{ money(all ? b.total : person(id())?.total || 0) }}</strong>
+      </div>
+      @if (b.paid) {
+        <p>{{ w[18] }} · {{ money(all ? b.paid : person(id())?.paid || 0) }}</p>
+      }
+      <button class="on" [disabled]="!b.due || !!b.request" (click)="start(b)">
+        {{ b.request ? w[15] : w[7] }}
+      </button>
+    } @else {
+      <b>{{ w[30] }}, {{ nickname }}</b> · {{ b.table }}
+    }
+  </section>
+}
+<ng-template #people>
+  @for (p of bill()?.people; track p.id) {
+    <details>
+      <summary>
+        <i>{{ p.name.slice(0, 1) || '•' }}</i
+        ><span>{{ p.name || w[4] }}</span
+        ><strong>{{ money(p.total) }}</strong> ⌄
+      </summary>
+      @for (o of p.orders; track o.id) {
+        <b>#{{ o.id.slice(-6) }}</b>
+        @for (l of o.lines; track $index) {
+          <div class="row">
+            {{ l.quantity }} × {{ l.name }} <b>{{ money(l.subtotal) }}</b>
+          </div>
+        }
+      }
+      <div class="sum">{{ w[18] }} {{ money(p.paid) }} · {{ w[19] }} {{ money(p.due) }}</div>
+    </details>
+  }
+</ng-template>
+<dialog
+  #modal
+  (cancel)="$event.preventDefault(); ifClose()"
+  [attr.aria-label]="page() === 'join' ? w[0] : w[35]"
+>
+  @if (page() === 'join') {
+    <div class="row">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            d="M9 21V18.5C6.5 17.8 5 15.6 5 13 5 9.9 7.5 7.5 10.6 7.5c.7 0 1.4.1 2 .4C13.4 6.2 15.1 5 17 5c2.6 0 4.7 2 4.9 4.5 2.9.3 5.1 2.7 5.1 5.6 0 2.5-1.7 4.7-4 5.3V23c0 1.1-.9 2-2 2H11c-1.1 0-2-.9-2-2zM9 21h14"
+          />
+          <circle cx="24" cy="7.5" r="1.6" fill="#C85A32" stroke="none" /></svg
+        ><b>Riboyo</b>
+      </div>
+      <div class="brand">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <ellipse cx="12" cy="12" rx="4" ry="10" />
+          <path d="M2 12h20" /></svg
+        ><select aria-label="🌐" [ngModel]="i.locale()" (ngModelChange)="i.setLocale($event)">
+          @for (l of langs; track l[0]) {
+            <option [value]="l[0]">{{ l[1] }}</option>
+          }
+        </select>
+      </div>
+    </div>
+    <form (ngSubmit)="join()">
+      <img src="/mesa-riboyo.png" alt="" />
+      <h2>{{ w[0] }}</h2>
+      <p>{{ place() }}</p>
+      <input
+        name="nickname"
+        required
+        maxlength="40"
+        [(ngModel)]="nickname"
+        [placeholder]="w[1]"
+        [attr.aria-label]="w[1]"
+      />
+      <button class="on" [disabled]="busy() || !nickname.trim()">{{ w[2] }} →</button>
+    </form>
+  } @else {
+    <button class="x" (click)="ifClose()" [attr.aria-label]="w[26]">×</button>
+    @if (page() === 'list') {
+      <h2>{{ w[20] }}</h2>
+      @for (item of bills(); track item.tableId) {
+        <button class="row" (click)="select(item)">
+          {{ item.table }} {{ item.request ? '●' : '' }}
+          <b>{{ item.due.toLocaleString(i.locale()) }} {{ item.currency }} ›</b>
+        </button>
+      }
+    } @else if (bill(); as b) {
+      <h2>
+        {{
+          page() === 'sent'
+            ? '✓ ' + w[15]
+            : page() === 'staff'
+              ? b.table
+              : page() === 'close'
+                ? w[25]
+                : page() === 'pay'
+                  ? w[31]
+                  : page() === 'method'
+                    ? w[10]
+                    : page() === 'split'
+                      ? w[6]
+                      : w[7]
+        }}
+      </h2>
+      @if (page() !== 'staff') {
+        <p>{{ b.table }}</p>
+      }
+      @if (page() === 'staff') {
+        @if (b.request; as r) {
+          <div class="sum">{{ w[35] }} · {{ person(r.by)?.name }}</div>
+          <p>
+            {{ w[modeLabels[modes.indexOf(r.mode)]] }} · {{ w[11 + methods.indexOf(r.method)] }}
+          </p>
+          <p>{{ splitText(r.shares) }}</p>
+        }
+        <ng-container [ngTemplateOutlet]="people" />
+        <div class="row">
+          {{ w[17] }} <b>{{ money(b.total) }}</b>
+        </div>
+        <div class="row">
+          {{ w[18] }} <b>{{ money(b.paid) }}</b>
+        </div>
+        <div class="sum">
+          {{ w[19] }} <b>{{ money(b.due) }}</b>
+        </div>
+        @if (b.due) {
+          <button class="on" (click)="amount = b.request?.shares?.[0] || b.due; open('pay')">
+            {{ w[21] }}
+          </button>
+        }
+        @if (b.request) {
+          @if (b.request.mode === 'equal') {
+            <button (click)="open('split')">{{ w[32] }}</button>
+          }
+          <button (click)="send('cancel')">{{ w[23] }}</button>
+        }
+        <button [disabled]="!!b.due || b.active || !!b.request" (click)="open('close')">
+          {{ w[24] }}
+        </button>
+        @if (b.active) {
+          <small>{{ w[34] }}</small>
+        }
+      } @else if (page() === 'close') {
+        <button class="on" (click)="send('close')">{{ w[24] }}</button
+        ><button (click)="open('staff')">{{ w[26] }}</button>
+      } @else if (page() === 'pay') {
+        <select
+          [attr.aria-label]="w[29]"
+          [(ngModel)]="target"
+          (ngModelChange)="amount = person($event)?.due ?? b.due"
+          [disabled]="b.request?.mode === 'mine'"
+        >
+          <option value="">{{ w[4] }}</option>
+          @for (p of b.people; track p.id) {
+            @if (p.due) {
+              <option [value]="p.id">{{ p.name || w[4] }} · {{ money(p.due) }}</option>
+            }
+          }
+        </select>
+        <input type="number" [attr.aria-label]="w[31]" min="1" [(ngModel)]="amount" />
+        <button class="on" [disabled]="!amount || busy()" (click)="send('pay')">
+          {{ w[22] }} · {{ money(amount || 0) }}
+        </button>
+        <button (click)="open('staff')">{{ w[28] }}</button>
+      } @else if (page() === 'mode') {
+        <h2>{{ money(b.due) }}</h2>
+        @for (m of modes; track m) {
+          <label
+            ><input
+              type="radio"
+              name="mode"
+              [(ngModel)]="mode"
+              [value]="m"
+              [disabled]="m === 'mine' && !person(id())?.due"
+            />{{ w[modeLabels[$index]] }}</label
+          >
+        }
+        <button class="on" (click)="mode === 'equal' ? open('split') : send('quote')">
+          {{ w[9] }}
+        </button>
+      } @else if (page() === 'split') {
+        <p>{{ money(b.due) }} · {{ w[8] }}</p>
+        <div class="tabs">
+          <button [disabled]="count <= 2" (click)="count = count - 1">−</button
+          ><strong>{{ count }}</strong
+          ><button [disabled]="count >= 100" (click)="count = count + 1">+</button>
+        </div>
+        <button class="on" (click)="send(qr() ? 'quote' : 'adjust')">{{ w[9] }}</button>
+      } @else if (page() === 'method') {
+        <div class="sum">{{ w[36] }} · {{ splitText(b.shares || []) }}</div>
+        @for (m of methods; track m) {
+          <label
+            ><input type="radio" name="method" [(ngModel)]="method" [value]="m" />{{
+              w[11 + $index]
+            }}</label
+          >
+        }
+        <button class="on" (click)="send('request')">{{ w[14] }}</button>
+      } @else if (page() === 'sent') {
+        <p>{{ w[11 + methods.indexOf(method)] }} · {{ money(b.request?.shares?.[0] || 0) }}</p>
+        <button class="on" (click)="open('')">{{ w[16] }}</button>
+      }
+    }
+  }
+  @if (error()) {
+    <p role="alert">{{ w[error()] }}</p>
+  }
+</dialog>

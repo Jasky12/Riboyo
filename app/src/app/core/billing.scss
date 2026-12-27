@@ -1,0 +1,189 @@
+:host {
+  display: block;
+  color: var(--rb-color-ink);
+  font-family: var(--ion-font-family);
+  font-size: 16px;
+  --soft: #e8eee9;
+  --edge: 1px solid var(--rb-color-border);
+}
+section {
+  margin: 12px auto;
+  max-width: 650px;
+}
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 22px;
+  width: min(420px, calc(100% - 24px));
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--edge);
+  border-radius: 20px;
+  color: inherit;
+  background: var(--rb-color-surface);
+  text-align: center;
+  box-shadow: 0 12px 50px #13221c33;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #13221c77;
+}
+img {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+  border-radius: 14px;
+}
+button,
+input,
+select,
+label {
+  font: inherit;
+  color: inherit;
+  border: var(--edge);
+  border-radius: 11px;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: var(--rb-color-surface);
+  width: 100%;
+  margin: 5px 0;
+}
+button {
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.entry {
+  background: var(--soft);
+  margin: 14px 0;
+}
+.on {
+  background: var(--rb-color-blue);
+  color: white;
+}
+.x {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 42px;
+  font-size: 24px;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+h2 {
+  font-size: 22px;
+  font-weight: 750;
+  margin: 14px 20px;
+}
+.row,
+.sum,
+summary,
+.tabs,
+label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+label {
+  justify-content: flex-start;
+}
+label:has(:checked),
+.sum,
+.tabs,
+i {
+  background: var(--soft);
+}
+input[type='radio'] {
+  accent-color: var(--rb-color-blue);
+  width: 18px;
+  min-height: 18px;
+}
+.sum,
+.tabs {
+  padding: 12px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.tabs {
+  padding: 4px;
+  gap: 5px;
+}
+.tabs button {
+  margin: 0;
+  border: none;
+  padding: 6px;
+}
+.tabs button:not(.on) {
+  background: none;
+}
+summary {
+  cursor: pointer;
+  text-align: left;
+  padding: 12px 0;
+}
+summary span {
+  flex: 1;
+}
+details {
+  border-bottom: var(--edge);
+}
+i {
+  padding: 8px;
+  border-radius: 50%;
+  width: 36px;
+  text-align: center;
+  font-style: normal;
+}
+.row {
+  padding: 10px 4px;
+  font-size: 15px;
+}
+strong,
+b {
+  flex-shrink: 0;
+}
+.brand,
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.brand b {
+  font-size: 21px;
+  font-weight: 800;
+}
+svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.brand:first-child svg {
+  width: 32px;
+  height: 32px;
+}
+.brand select {
+  padding: 4px;
+  max-width: 110px;
+}
+@media (max-width: 380px) {
+  dialog {
+    padding: 15px;
+  }
+  .brand b {
+    font-size: 18px;
+  }
+  .brand select {
+    max-width: 90px;
+  }
+}

@@ -8,7 +8,7 @@
 @for(o of columns()[key];track o.id){
 <article [class.done]="key==='ready'">
 <header><strong>#{{o.id.replace('order_demo_','').slice(-6)}}</strong><time><svg viewBox="0 0 24 24"><path [attr.d]="icons.preparing"/></svg>{{age(o.createdAt)}} min</time></header>
-<div class="meta"><svg viewBox="0 0 24 24"><path d="M3 20 6 5h12l3 15M5 12h14"/></svg>{{o.tableName}} <svg viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM4 21a8 7 0 0 1 16 0Z"/></svg>{{l().waiter}}: {{o.waiterName}}</div>
+<div class="meta"><svg viewBox="0 0 24 24"><path d="M3 20 6 5h12l3 15M5 12h14"/></svg>{{o.tableName}} {{o.dinerName}} <svg viewBox="0 0 24 24"><path d="M12 11a4 4 0 1 1 0-8 4 4 0 1 1 0 8ZM4 21a8 7 0 0 1 16 0Z"/></svg>{{l().waiter}}: {{o.waiterName}}</div>
 <div class="items"><div class="photo" [ngStyle]="photo(o.lines[0])">@if(!o.lines[0].imageUrl?.includes('qa-carta.png#')){<img [src]="o.lines[0].imageUrl||'/mesa-riboyo.png'" alt="">}</div>
 <div>@for(x of o.lines;track $index){<b>{{lineText(x)}}</b>@for(extra of x.extras;track $index){<div>+ {{extra.name}}</div>}}
 @if(o.note){<p><svg viewBox="0 0 24 24"><path d="M2 2h10l10 10-10 10L2 12ZM7 7h1"/></svg>{{o.note}}</p>}</div></div>

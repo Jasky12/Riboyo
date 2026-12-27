@@ -13,9 +13,7 @@ import { PublicMenu } from './public-menu';
       @if (data(); as d) {
         @if (d.until) {
           <b>{{ l().session }} · {{ time(d.until) }}</b>
-        } @else {
-          <button (click)="load(true)">{{ l().join }}</button>
-        }
+                }
       }
       @if (error()) {
         <p role="alert">{{ l().expired }}</p>

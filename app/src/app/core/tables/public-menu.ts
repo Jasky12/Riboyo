@@ -1,3 +1,4 @@
+import { Billing } from '../billing';
 import { AccentTitle } from '../accent-title';
 import { Component, computed, inject, signal, viewChild, ElementRef, effect } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -33,13 +34,13 @@ import {
 @Component({
   selector: 'rb-public-menu',
   standalone: true,
-  imports: [AccentTitle, IonIcon, NgTemplateOutlet],
+  imports: [Billing, AccentTitle, IonIcon, NgTemplateOutlet],
   templateUrl: './public-menu.html',
   styleUrl: './public-menu.scss',
 })
 export class PublicMenu {
   private readonly http=inject(HttpClient);
-  private qr='';
+  shared=false;qr='';
   dialog = viewChild<ElementRef<HTMLDialogElement>>('detail');
   i = inject(I18nService);
   langs = Object.entries(languages);
@@ -94,7 +95,25 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
         .filter((c) => c.items.length) ?? []
     );
   });
+  diner=signal('');
+  restore(id:string){
+    this.diner.set(id);
+    if(!id){this.order.set([]);this.instructions.set('');this.submitted.set([]);this.historyOpen.set(false);return}
+    try{
+      const saved=JSON.parse(sessionStorage.getItem('riboyo.cart.'+id)||'null');
+      if(saved&&Array.isArray(saved.lines)){
+        this.order.set(saved.lines.filter((line:{productId:string})=>this.menu()?.products.some(p=>p.id===line.productId)));
+        this.instructions.set(saved.note||'');
+      }
+    }catch{}
+    this.refreshOrders();
+  }
   constructor() {
+    effect(()=>{
+      const id=this.diner();if(!id)return;
+      const cart={lines:this.order(),note:this.instructions()};
+      try{sessionStorage.setItem('riboyo.cart.'+id,JSON.stringify(cart))}catch{}
+    });
     timer(0,5000).pipe(takeUntilDestroyed()).subscribe(()=>this.refreshOrders());
     effect(() => {
       if (!this.selected()) this.dialog()?.nativeElement.close();
@@ -114,7 +133,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     inject(ActivatedRoute)
       .params.pipe(
         switchMap(({ qr }) => {
-          this.qr=qr;
+          this.diner.set('');this.qr=qr;
           this.order.set([]); this.instructions.set(""); this.submitted.set([]); this.historyOpen.set(false);
           this.menu.set(null);
           this.filter.set('');
@@ -213,9 +232,9 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     if (!this.order().length) return;
     const url='/api/public/tables/'+encodeURIComponent(this.qr);
     const submit=()=>this.http.post<{id:string}>(url+'/orders',{lines:this.order(),note:this.instructions()},{withCredentials:true}).subscribe({next:()=>{this.order.set([]);this.instructions.set('');this.historyOpen.set(true);this.refreshOrders();},error:()=>this.failed.set(true)});
-    this.http.post(url+'/visit',{}, {withCredentials:true}).subscribe({next:submit,error:()=>this.failed.set(true)});
+    submit();
   }
-  refreshOrders(){if(!this.qr||!this.menu())return;this.http.get<Array<{id:string;status:string;note:string;total:number;createdAt:string;lines:Array<{productId:string;quantity:number;subtotal:number;extras:Array<{id:string;name:string;price:number}>}>}>>('/api/public/tables/'+encodeURIComponent(this.qr)+'/orders',{withCredentials:true}).subscribe({next:orders=>{const products=this.menu()!.products;this.submitted.set(orders.map(o=>({id:o.id,status:o.status,note:o.note,total:o.total,createdAt:o.createdAt,lines:o.lines.flatMap(l=>{const product=products.find(p=>p.id===l.productId);return product?[{product,quantity:l.quantity,subtotal:l.subtotal,extras:l.extras}]:[]})})).reverse());},error:()=>{}});}
+  refreshOrders(){const id=this.diner();if(!id||!this.qr||!this.menu())return;this.http.get<Array<{id:string;status:string;note:string;total:number;createdAt:string;lines:Array<{productId:string;quantity:number;subtotal:number;extras:Array<{id:string;name:string;price:number}>}>}>>('/api/public/tables/'+encodeURIComponent(this.qr)+'/orders',{withCredentials:true}).subscribe({next:orders=>{if(id!==this.diner()||!this.menu())return;const products=this.menu()!.products;this.submitted.set(orders.map(o=>({id:o.id,status:o.status,note:o.note,total:o.total,createdAt:o.createdAt,lines:o.lines.flatMap(l=>{const product=products.find(p=>p.id===l.productId);return product?[{product,quantity:l.quantity,subtotal:l.subtotal,extras:l.extras}]:[]})})).reverse());},error:()=>{}});}
   statusText(status:string){const labels:{[key:string]:string[]}={PENDING_CONFIRMATION:['Pendiente de aprobación','Pending approval','En attente de validation','Ap tann apwobasyon','Aguardando aprovação','In attesa di approvazione'],CONFIRMED:['Confirmado','Confirmed','Confirmé','Konfime','Confirmado','Confermato'],REJECTED:['Rechazado','Rejected','Refusé','Refize','Rejeitado','Rifiutato'],PREPARING:['En preparación','Preparing','En préparation','Ap prepare','Em preparo','In preparazione'],READY:['Listo','Ready','Prêt','Pare','Pronto','Pronto'],DELIVERED:['Entregado','Delivered','Livré','Livre','Entregue','Consegnato']};return labels[status]?.[['es','en','fr','ht','pt','it'].indexOf(this.i.locale())]??status;}
   count(g: Product['modifiers'][number]) {
     return g.options.filter((o) => this.choices().includes(o.id)).length;

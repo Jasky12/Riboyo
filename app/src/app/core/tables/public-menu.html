@@ -43,12 +43,14 @@
 </header>
 @if (menu(); as m) {
   @let w = words();
+  <rb-billing [qr]="qr" [place]="m.branch+' · '+m.table" [history]="historyOpen()" (identity)="restore($event)" (shared)="shared=$event" />
   @if(historyOpen()){
+    @if(!shared){
     <div class="receipts">
       <h3><rb-accent-title [text]="w[11]"/></h3>
       @for(o of submitted();track o.id){
         <article>
-          <div class="pair"><strong>{{w[12]}} #{{o.id}}</strong>{{o.createdAt.slice(0,5)}}</div>
+          <div class="pair"><strong>{{w[12]}} #{{o.id}}</strong>{{o.createdAt.slice(11,16)}}</div>
           <b class="waiting"><ion-icon name="hourglass-outline"/>{{statusText(o.status)}}</b>
           @for(line of o.lines;track $index){
             <div class="receipt">
@@ -59,15 +61,15 @@
             </div>
           }
           <p>{{o.note}}</p>
-          <div class="pair sum">{{w[19]}} <strong>{{amount(o.lines[0].product,o.total)}}</strong></div>
+          <div class="pair sum">{{w[19]}} <strong>{{price(o.total,original())}}</strong></div>
         </article>
       }
       <div class="pair paid">{{w[14]}} <b>{{price(confirmedTotal(),original())}}</b></div>
       <div class="pair waiting">{{w[15]}} <b>{{price(pendingTotal(),original())}}</b></div>
-      <button class="primary" (click)="historyOpen.set(false)">← {{w[16]}}</button>
+      </div>}<div class="receipts"><button class="primary" (click)="historyOpen.set(false)">← {{w[16]}}</button>
     </div>
   } @else {
-  @if(submitted().length){<button (click)="historyOpen.set(true)">{{w[11]}} · {{submitted().length}}</button>}
+  <button class="primary" (click)="historyOpen.set(true)">{{w[11]}} · {{submitted().length}}</button>
   @if (current() !== original()) {
     <small>{{ t()[10] }} · 2026-12-21 · {{ t()[11] }} {{ original() }}</small>
   }

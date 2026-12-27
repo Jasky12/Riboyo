@@ -1,3 +1,4 @@
+import { Billing, Bill } from '../billing';
 import { ActivatedRoute } from '@angular/router';
 import { KitchenComponent,labels } from '../kitchen/kitchen.component';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
@@ -6,8 +7,8 @@ import { Router } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { I18nService } from '../i18n/i18n.service';
 type Table={id:string;name:string;status:string;assignedUserId:string|null;qrToken:string};
-type Order={id:string;tableId:string;status:string;createdAt:string;total:number;waiterId:string|null;lines:Array<{name:string;quantity:number;prepStatus?:string;subtotal:number;imageUrl:string|null}>};
-type Dashboard={branch:{id:string;name:string};user:{id:string;displayName:string};tables:Table[];orders:Order[];staff:Array<{id:string;displayName:string}>};
+type Order={dinerName?:string;id:string;tableId:string;status:string;createdAt:string;total:number;waiterId:string|null;lines:Array<{name:string;quantity:number;prepStatus?:string;subtotal:number;imageUrl:string|null}>};
+type Dashboard={bills:Bill[];branch:{id:string;name:string};user:{id:string;displayName:string};tables:Table[];orders:Order[];staff:Array<{id:string;displayName:string}>};
 const copy={
 es:['Panel del Garzón','Gestiona tus mesas y pedidos en tiempo real.','Mis mesas','Pedidos en seguimiento','Nuevos pedidos','En preparación','Listos para entregar','Libre','Ocupada','En espera','Nuevo pedido','Aprobar','Rechazar','¿Aprobar pedido?','¿Rechazar pedido?','Cancelar','Sí, aprobar','Sí, rechazar','Transferir mesa','Nuevo responsable','Confirmar transferencia','Notificaciones','Entregado','Inicio','Mesas','Pedidos','Entregas','Mi turno','Cerrar sesión','Mesa','Total','Ver detalle','Cerrar','Sin pedidos pendientes','Sin mesas asignadas','Todos','Pendientes','Preparación','Listos','Pedido manual','Producto','Cantidad','Registrar pedido','Confirmar pedido manual','Idioma'],
 en:['Waiter dashboard','Manage your tables and orders in real time.','My tables','Tracked orders','New orders','Preparing','Ready to deliver','Free','Occupied','Waiting','New order','Approve','Reject','Approve order?','Reject order?','Cancel','Yes, approve','Yes, reject','Transfer table','New waiter','Confirm transfer','Notifications','Delivered','Home','Tables','Orders','Deliveries','My shift','Log out','Table','Total','View details','Close','No pending orders','No assigned tables','All','Pending','Preparing','Ready','Manual order','Product','Quantity','Register order','Confirm manual order','Language'],
@@ -16,7 +17,7 @@ ht:['Panèl sèvè','Jere tab ak kòmann ou yo.','Tab mwen yo','Kòmann yo','Nou
 pt:['Painel do garçom','Gerencie mesas e pedidos em tempo real.','Minhas mesas','Pedidos em acompanhamento','Novos pedidos','Em preparo','Prontos para entregar','Livre','Ocupada','Aguardando','Novo pedido','Aprovar','Rejeitar','Aprovar pedido?','Rejeitar pedido?','Cancelar','Sim, aprovar','Sim, rejeitar','Transferir mesa','Novo responsável','Confirmar transferência','Notificações','Entregue','Início','Mesas','Pedidos','Entregas','Meu turno','Sair','Mesa','Total','Ver detalhes','Fechar','Sem pedidos pendentes','Sem mesas atribuídas','Todos','Pendentes','Preparo','Prontos','Pedido manual','Produto','Quantidade','Registrar pedido','Confirmar pedido manual','Idioma'],
 it:['Pannello cameriere','Gestisci tavoli e ordini in tempo reale.','I miei tavoli','Ordini in corso','Nuovi ordini','In preparazione','Pronti da servire','Libero','Occupato','In attesa','Nuovo ordine','Approva','Rifiuta','Approvare ordine?','Rifiutare ordine?','Annulla','Sì, approva','Sì, rifiuta','Trasferisci tavolo','Nuovo responsabile','Conferma trasferimento','Notifiche','Consegnato','Home','Tavoli','Ordini','Consegne','Il mio turno','Esci','Tavolo','Totale','Dettagli','Chiudi','Nessun ordine in attesa','Nessun tavolo assegnato','Tutti','In attesa','Preparazione','Pronti','Ordine manuale','Prodotto','Quantità','Registra ordine','Conferma ordine manuale','Lingua']
 };
-@Component({standalone:true,imports:[KitchenComponent],selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
+@Component({standalone:true,imports:[Billing,KitchenComponent],selector:'rb-waiter',templateUrl:'./waiter.component.html',styleUrl:'./waiter.component.scss'})
 export class WaiterComponent{
  readonly http=inject(HttpClient);readonly auth=inject(AuthService);readonly i=inject(I18nService);readonly router=inject(Router);
  readonly t=computed(()=>copy[this.i.locale()]);readonly dashboard=signal<Dashboard|null>(null);readonly selected=signal<Order|null>(null);readonly decision=signal<'approve'|'reject'|null>(null);readonly notice=signal(false);readonly tab=signal<'home'|'tables'|'orders'|'ready'>('home');readonly filter=signal('all');readonly error=signal('');readonly transferTable=signal<Table|null>(null);readonly transferUser=signal('');
