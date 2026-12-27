@@ -1,0 +1,329 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { sql } from 'drizzle-orm';
+import type { Pool, PoolClient } from 'pg';
+import { AppError } from '../domain/errors.ts';
+import type { IdentityRows } from './identity.repository.ts';
+
+export interface Access {
+  operation: string;
+  session?: string;
+  recovery?: string;
+  email?: string;
+  invitation?: string;
+  ip: string;
+  guest?: { companyId: string; branchId: string; assignedUserId?: string | null };
+  targetCompany?: string;
+}
+const hash = (s = '') => createHash('sha256').update(s).digest('hex');
+const tables = {
+  companies: 'companies',
+  branches: 'branches',
+  users: 'users',
+  roleAssignments: 'role_assignments',
+  recoveryChallenges: 'recovery_challenges',
+  invitations: 'invitations',
+  sessions: 'auth_sessions',
+  auditEvents: 'audit_events',
+} as const;
+type Key = keyof IdentityRows;
+const keys = Object.keys(tables) as Key[];
+const aliases: Record<string, string> = {
+  preferredLocale: 'locale',
+  currency: 'currency_code',
+  activeBranchId: 'branch_id',
+};
+const column = (k: string) => aliases[k] ?? k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+const field = (table: Key, k: string) =>
+  k === 'locale'
+    ? 'preferredLocale'
+    : k === 'currency_code'
+      ? 'currency'
+      : table === 'sessions' && k === 'branch_id'
+        ? 'activeBranchId'
+        : k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+type Principal = { uid: string | null; cid: string | null; bid: string | null; roles: string[] };
+
+async function resolve(c: PoolClient, a: Access): Promise<Principal> {
+  const { operation: op } = a;
+  const [kind, proof] =
+    op === 'registerOwner' || a.guest
+      ? ['none', '']
+      : op === 'login' || op === 'requestRecovery'
+        ? ['email', a.email ?? '']
+        : op === 'confirmRecovery'
+          ? ['recovery', hash(a.recovery?.split('.')[1])]
+          : op === 'acceptInvitation'
+            ? ['invite', hash(a.invitation)]
+            : ['session', hash(a.session)];
+  const lookup = async () =>
+    (await c.query<Principal>('select * from riboyo_identity($1,$2)', [kind, proof])).rows[0];
+  let p = await lookup();
+  // Serialize writes for this company, then revalidate after any concurrent revocation.
+  const lock =
+    p?.cid ??
+    (p?.roles.includes('super_admin') && a.operation === 'setCompanyStatus' ? a.targetCompany : undefined) ??
+    p?.uid ??
+    a.guest?.companyId;
+  if (lock) {
+    await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [lock]);
+    p = await lookup();
+  }
+  return p ?? { uid: null, cid: a.guest?.companyId ?? null, bid: a.guest?.branchId ?? null, roles: [] };
+}
+
+async function context(c: PoolClient, p: Principal, session: string, branch: string | null) {
+  await c.query(
+    `select set_config('app.user_id',$1,true),set_config('app.company_id',$2,true),
+ set_config('app.branch_id',$3,true),set_config('app.role_codes',$4,true),set_config('app.session_hash',$5,true)`,
+    [p.uid ?? '', p.cid ?? '', branch ?? '', JSON.stringify(p.roles), session],
+  );
+}
+
+async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRows> {
+  const rows: IdentityRows = {
+    companies: [],
+    branches: [],
+    users: [],
+    roleAssignments: [],
+    sessions: [],
+    recoveryChallenges: [],
+    invitations: [],
+    auditEvents: [],
+  };
+  if (!p.uid && !p.cid) return rows;
+  const op = a.operation;
+  const admin = p.roles.includes('super_admin') && !!a.session && !['login', 'requestRecovery'].includes(op);
+  const directory = [
+    'dashboard',
+    'listUsers',
+    'getUser',
+    'setStaffStatus',
+    'setStaffAssignments',
+    'assignRole',
+    'revokeRole',
+    'adminOverview',
+    'listAdminCompanies',
+    'setCompanyStatus',
+    'transfer',
+    'stationDashboard',
+    'createInvitation',
+    'updateTable',
+    'remove',
+    'revokeQr',
+    'startVisit',
+    'endVisit',
+  ].includes(op);
+  async function read<K extends Key>(table: K, query: string, params: unknown[] = []) {
+    const result = await c.query(query, params);
+    rows[table] = result.rows.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([k, v]) => [field(table, k), v instanceof Date ? v.toISOString() : v]),
+      ),
+    ) as unknown as IdentityRows[K];
+  }
+  if (p.cid || admin) {
+    await read('companies', 'select * from companies order by created_at');
+    await read(
+      'branches',
+      'select id,company_id,name,slug,city,address,capacity,status,currency_code,time_zone,payment_methods,stations from branches order by created_at,id',
+    );
+  }
+  if (a.guest) {
+    if (a.guest.assignedUserId) {
+      await read('users', 'select id,status,company_id from users where id=$1', [a.guest.assignedUserId]);
+      await read('roleAssignments', 'select * from role_assignments where user_id=$1', [
+        a.guest.assignedUserId,
+      ]);
+    }
+    return rows;
+  }
+  if (p.uid) {
+    await read(
+      'users',
+      `select id,email,display_name,company_id,status,locale,email_verified_at,session_version,created_at,
+  case when id=$1 and $2 then password_hash else '' end as password_hash from users where id=$1 or $3`,
+      [p.uid, ['login', 'changePassword'].includes(op), directory],
+    );
+    await read(
+      'roleAssignments',
+      'select * from role_assignments where user_id=$1 or $2 order by created_at,id',
+      [p.uid, directory],
+    );
+    if (a.session)
+      await read(
+        'sessions',
+        'select id,user_id,token_hash,session_version,branch_id,created_at,last_seen_at,expires_at from auth_sessions where user_id=$1 and token_hash=$2 and revoked_at is null',
+        [p.uid, hash(a.session)],
+      );
+    if (op === 'confirmRecovery')
+      await read(
+        'recoveryChallenges',
+        'select * from recovery_challenges where token_hash=$1 and used_at is null',
+        [hash(a.recovery?.split('.')[1])],
+      );
+    if (['dashboard', 'adminOverview'].includes(op) && (admin || p.roles.includes('owner')))
+      await read(
+        'auditEvents',
+        'select * from (select * from audit_events order by created_at desc limit 10) e order by created_at',
+      );
+  }
+  if (op === 'acceptInvitation')
+    await read('invitations', 'select * from invitations where token_hash=$1', [hash(a.invitation)]);
+  else if (['createInvitation', 'revokeInvitation', 'dashboard'].includes(op))
+    await read(
+      'invitations',
+      'select * from invitations where accepted_at is null and revoked_at is null and expires_at>now()',
+    );
+  return rows;
+}
+
+// Only changed columns are persisted. Redacted fields must never be written back.
+async function flush(c: PoolClient, before: IdentityRows, after: IdentityRows) {
+  const db = drizzle(c);
+  for (const key of keys) {
+    const table = sql.identifier(tables[key]);
+    const previous = new Map<string, { id: string }>(before[key].map((row) => [row.id, row] as const));
+    const retained = new Set(after[key].map((row) => row.id));
+    for (const id of previous.keys())
+      if (!retained.has(id)) {
+        if (key === 'roleAssignments') await db.execute(sql`delete from role_assignments where id=${id}`);
+        else if (key === 'sessions')
+          await db.execute(sql`update auth_sessions set revoked_at=now() where id=${id}`);
+        else throw new Error('Unsupported identity deletion');
+      }
+    for (const row of after[key]) {
+      const prior = previous.get(row.id);
+      const entries = Object.entries(row).filter(
+        ([k, v]) => !prior || !isDeepStrictEqual(Reflect.get(prior, k), v),
+      );
+      if (!entries.length) continue;
+      const value = (k: string, v: unknown) =>
+        ['stations', 'assignments'].includes(k) ? sql`${JSON.stringify(v)}::jsonb` : sql`${sql.param(v)}`;
+      const statement = prior
+        ? sql`update ${table} set ${sql.join(
+            entries.map(([k, v]) => sql`${sql.identifier(column(k))}=${value(k, v)}`),
+            sql`, `,
+          )} where id=${row.id}`
+        : sql`insert into ${table} (${sql.join(
+            entries.map(([k]) => sql.identifier(column(k))),
+            sql`, `,
+          )}) values (${sql.join(
+            entries.map(([k, v]) => value(k, v)),
+            sql`, `,
+          )})`;
+      const result = await db.execute(statement);
+      if (result.rowCount !== 1) throw new AppError('CONFLICT', 409, 'Identity changed');
+    }
+  }
+}
+
+async function rate(c: PoolClient, a: Access) {
+  const login = a.operation === 'login';
+  if (
+    !login &&
+    !['registerOwner', 'requestRecovery', 'confirmRecovery', 'acceptInvitation'].includes(a.operation)
+  )
+    return;
+  const key = hash(a.ip + '|' + (login ? (a.email ?? '') : ''));
+  await c.query("select set_config('app.rate_key',$1,true)", [key]);
+  const { rows } = await c.query(
+    `insert into rate_limit_buckets as b(scope,key_hash,window_start,hits,max_hits)
+ values($1,$2,date_bin('5 minutes',now(),timestamptz '2000-01-01 UTC'),1,$3)
+ on conflict(scope,key_hash,window_start) do update set hits=b.hits+1,updated_at=now(),
+ blocked_until=case when b.hits+1>=b.max_hits then now()+interval '5 minutes' end
+ returning hits,max_hits,exists(select from rate_limit_buckets where key_hash=$2 and scope=$1 and blocked_until>now()) as blocked`,
+    [a.operation, key, login ? 5 : 40],
+  );
+  if (rows[0].blocked || rows[0].hits > rows[0].max_hits)
+    throw new AppError('AUTH_RATE_LIMITED', 429, 'Too many attempts. Try again later');
+  return key;
+}
+
+export class PostgresIdentity {
+  private readonly scope = new AsyncLocalStorage<IdentityRows>();
+  private readonly pool: Pool;
+  constructor(pool: Pool) {
+    this.pool = pool;
+  }
+  current = () => {
+    const rows = this.scope.getStore();
+    if (!rows) throw new Error('Identity transaction required');
+    return rows;
+  };
+  async run<T>(a: Access, work: () => T): Promise<T> {
+    const c = await this.pool.connect();
+    let committed = false;
+    try {
+      await c.query('BEGIN');
+      const access = await c.query(
+        "select rolsuper or rolbypassrls or not pg_has_role('riboyo_app','USAGE') or pg_has_role((select relowner from pg_class where oid='public.users'::regclass), 'USAGE') as invalid from pg_roles where rolname=current_user",
+      );
+      if (access.rows[0].invalid)
+        throw new AppError('DATABASE_ROLE_INVALID', 503, 'Application role required');
+      const limitKey = await rate(c, a);
+      const p = await resolve(c, a);
+      if (p.uid && !p.cid && ['login', 'changePassword'].includes(a.operation)) {
+        const issuer = process.env['RIBOYO_ADMIN_ISSUER'];
+        if (!issuer)
+          throw new AppError('DATABASE_UNAVAILABLE', 503, 'Global session issuer is not configured');
+        await c.query("select set_config('app.issuer',$1,true)", [issuer]);
+      }
+      const proof =
+        ['login', 'registerOwner', 'acceptInvitation', 'requestRecovery', 'confirmRecovery'].includes(
+          a.operation,
+        ) || a.guest
+          ? ''
+          : hash(a.session);
+      // The identity directory spans authorized branches. Operational scope is restored below.
+      await context(c, p, proof, a.guest ? p.bid : null);
+      const rows = await load(c, p, a);
+      if (a.operation.startsWith('technical') && !rows.companies.length)
+        throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
+      const before = structuredClone(rows);
+      await context(c, p, proof, p.bid);
+      let result: T;
+      try {
+        result = this.scope.run(rows, work);
+      } catch (e) {
+        if (limitKey && e instanceof AppError) {
+          await c.query('COMMIT');
+          committed = true;
+        }
+        throw e;
+      }
+      if (a.operation === 'registerOwner') p.cid = rows.companies[0].id;
+      await context(c, p, proof, null);
+      await flush(c, before, rows);
+      if (limitKey && a.operation === 'login')
+        await c.query(
+          "update rate_limit_buckets set hits=0,blocked_until=null where scope='login' and key_hash=$1 and hits>0",
+          [limitKey],
+        );
+      await c.query('COMMIT');
+      return result;
+    } catch (error) {
+      if (!committed) await c.query('ROLLBACK');
+      if (error instanceof AppError) throw error;
+      const cause = error instanceof Error ? (error.cause ?? error) : error;
+      const code = (cause as { code?: string })?.code;
+      if (code === '23505')
+        throw new AppError(
+          a.operation === 'registerOwner' ? 'ACCOUNT_ALREADY_EXISTS' : 'CONFLICT',
+          409,
+          'Account or resource already exists',
+        );
+      console.error('Identity transaction failed', a.operation, code);
+      throw new AppError('DATABASE_UNAVAILABLE', 503, 'Identity service unavailable');
+    } finally {
+      try {
+        await c.query('DISCARD ALL');
+        c.release();
+      } catch {
+        c.release(true);
+      }
+    }
+  }
+}

@@ -18,7 +18,7 @@ import { isBranchScopedRole, isRoleCode, permissionsForRoles, portalActionsForAs
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import type { Branch, Company } from '../domain/models.ts';
 import { hashPassword, validatePassword, verifyPassword } from '../security/password.ts';
-import { MemoryStore } from '../store/memory-store.ts';
+import { IdentityRepository } from '../repositories/identity.repository.ts';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const RECOVERY_TTL_MS = 15 * 60 * 1000;
@@ -53,10 +53,10 @@ export interface AdminCompanySummary extends Company {
 }
 
 export class AuthService {
-  private readonly store: MemoryStore;
+  private readonly store: IdentityRepository;
   private readonly failedLogins = new Map<string, { count: number; blockedUntil: number }>();
 
-  constructor(store: MemoryStore) {
+  constructor(store: IdentityRepository) {
     this.store = store;
   }
 
@@ -102,14 +102,14 @@ export class AuthService {
     const email = normalizeEmail(requiredText(input['email'], 'email', 254));
     const password = requiredText(input['password'], 'password', 128);
     const key = `${ip}|${email}`;
-    this.assertLoginRate(key);
+    if (!this.store.persistent) this.assertLoginRate(key);
     const user = this.store.getUserByEmail(email);
     const company = user?.companyId ? this.store.getCompany(user.companyId) : undefined;
     if (!user || user.status !== 'active' || (company && company.status !== 'active') || !user.emailVerifiedAt || !verifyPassword(password, user.passwordHash)) {
-      this.recordLoginFailure(key);
+      if (!this.store.persistent) this.recordLoginFailure(key);
       throw new AppError('AUTH_INVALID_CREDENTIALS', 401, GENERIC_LOGIN_MESSAGE);
     }
-    this.failedLogins.delete(key);
+    if (!this.store.persistent) this.failedLogins.delete(key);
     const issued = this.issueSession(user, this.defaultBranchForUser(user));
     return { sessionToken: issued.token, profile: this.profileFromContext(issued.context) };
   }
@@ -167,7 +167,7 @@ export class AuthService {
     assertRecord(input);
     const email = normalizeEmail(requiredText(input['email'], 'email', 254));
     const user = this.store.getUserByEmail(email);
-    if (!user || user.status !== 'active') return { accepted: true, message: GENERIC_RECOVERY_MESSAGE };
+    if (!user || !user.companyId || user.status !== 'active') return { accepted: true, message: GENERIC_RECOVERY_MESSAGE };
     const rawToken = randomBytes(32).toString('base64url');
     const challenge: RecoveryChallenge = this.store.createRecoveryChallenge({
       userId: user.id,
@@ -255,7 +255,7 @@ export class AuthService {
       throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'Only Super Admin can grant Owner');
     }
     if (isBranchScopedRole(roleValue)) {
-      if (!branchId || !this.canAccessBranch(context, branchId)) {
+      if (!branchId || this.store.getBranch(branchId)?.companyId !== target.companyId || !this.canAccessBranch(context, branchId)) {
         throw new AppError('BRANCH_ACCESS_DENIED', 403, 'The branch is not available for this account');
       }
     } else if (branchId) {
@@ -273,7 +273,7 @@ export class AuthService {
     if (!assignment || assignment.userId === context.user.id || !this.canAccessCompany(context, assignment.companyId)) {
       throw new AppError('RESOURCE_NOT_FOUND', 404, 'The requested resource was not found');
     }
-    if (assignment.role === 'owner') {
+    if (assignment.role === 'owner' || assignment.role === 'super_admin') {
       throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'Owner access requires an explicit account workflow');
     }
     this.store.deleteRoleAssignment(assignmentId);
@@ -300,7 +300,7 @@ export class AuthService {
       });
   }
 
-  adminOverview(sessionToken: string | undefined): { companies: number; activeCompanies: number; suspendedCompanies: number; users: number; branches: number; recentAudit: ReturnType<MemoryStore['listAuditEvents']> } {
+  adminOverview(sessionToken: string | undefined): { companies: number; activeCompanies: number; suspendedCompanies: number; users: number; branches: number; recentAudit: ReturnType<IdentityRepository['listAuditEvents']> } {
     const context = this.requireContext(sessionToken);
     this.requireSuperAdmin(context);
     const companies = this.store.listCompanies();
@@ -343,7 +343,7 @@ export class AuthService {
       this.store.deleteSession(session.id);
       throw new AppError('AUTH_SESSION_REVOKED', 401, 'The session is no longer valid');
     }
-    const roles = this.store.getRoleAssignmentsForUser(user.id);
+    const roles = this.activeRoles(user.id);
     const roleCodes = roles.map((item) => item.role);
     const permissions = permissionsForRoles(roleCodes);
     const branchPermissions = this.branchPermissionsForRoles(roleCodes, roles);
@@ -353,6 +353,11 @@ export class AuthService {
     }
     const updatedSession = this.store.updateSession(session.id, { lastSeenAt: new Date().toISOString() });
     return { user, session: updatedSession, roles, roleCodes, permissions, branchPermissions };
+  }
+
+  private activeRoles(id: string): RoleAssignment[] {
+    return this.store.getRoleAssignmentsForUser(id).filter(role =>
+      !role.branchId || this.store.getBranch(role.branchId)?.status === 'active');
   }
 
   private profileFromContext(context: AuthContext): AuthProfile {
@@ -368,7 +373,7 @@ export class AuthService {
   }
 
   branchesForContext(context: AuthContext): Branch[] {
-    if (context.roleCodes.includes('super_admin')) return this.store.getState().branches;
+    if (context.roleCodes.includes('super_admin')) return [];
     if (!context.user.companyId) return [];
     if (context.roleCodes.includes('owner')) return this.store.getBranchesForCompany(context.user.companyId);
     const branchIds = new Set(context.roles.filter((item) => item.branchId).map((item) => item.branchId as string));
@@ -390,7 +395,7 @@ export class AuthService {
   private canAccessBranch(context: AuthContext, branchId: string): boolean {
     const branch = this.store.getBranch(branchId);
     if (!branch || branch.status === 'inactive') return false;
-    if (context.roleCodes.includes('super_admin')) return true;
+    if (context.roleCodes.includes('super_admin')) return false;
     if (!context.user.companyId || branch.companyId !== context.user.companyId) return false;
     if (context.roleCodes.includes('owner')) return true;
     return context.roles.some((assignment) => assignment.branchId === branchId);
@@ -403,7 +408,7 @@ export class AuthService {
   private canSeeUser(context: AuthContext, target: StoredUser): boolean {
     if (!this.canAccessCompany(context, target.companyId)) return false;
     if (context.roleCodes.includes('super_admin') || context.roleCodes.includes('owner')) return true;
-    const visibleBranchIds = new Set(context.roles.filter((assignment) => assignment.branchId).map((assignment) => assignment.branchId as string));
+    const visibleBranchIds = new Set(context.roles.filter((assignment) => assignment.role === 'branch_admin').map((assignment) => assignment.branchId as string));
     return this.store.getRoleAssignmentsForUser(target.id).some((assignment) => assignment.branchId && visibleBranchIds.has(assignment.branchId));
   }
 
@@ -415,6 +420,12 @@ export class AuthService {
 
   private defaultBranchForUser(user: StoredUser): string | null {
     if (!user.companyId) return null;
+    if (this.store.persistent) {
+      const roles = this.store.getRoleAssignmentsForUser(user.id);
+      const active = this.store.getBranchesForCompany(user.companyId).filter(b => b.status === 'active' &&
+        roles.some(r => r.role === 'owner' || r.branchId === b.id));
+      return active.length === 1 ? active[0].id : null;
+    }
     const assignments = this.store.getRoleAssignmentsForUser(user.id).filter((assignment) => assignment.branchId);
     if (!assignments.some((assignment) => assignment.role === 'owner' || assignment.role === 'super_admin')) {
       return assignments[0]?.branchId ?? null;
@@ -434,13 +445,14 @@ export class AuthService {
       lastSeenAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
     });
-    const roles = this.store.getRoleAssignmentsForUser(user.id);
+    const roles = this.activeRoles(user.id);
     const roleCodes = roles.map((item) => item.role);
     return { token, context: { user, session, roles, roleCodes, permissions: permissionsForRoles(roleCodes), branchPermissions: this.branchPermissionsForRoles(roleCodes, roles) } };
   }
 
   private branchPermissionsForRoles(roleCodes: RoleCode[], roles: RoleAssignment[]): Record<string, PortalAction[]> {
-    if (roleCodes.includes('super_admin') || roleCodes.includes('owner')) return { '*': ['read', 'create', 'update', 'delete'] };
+    if (roleCodes.includes('super_admin')) return {};
+    if (roleCodes.includes('owner')) return { '*': ['read', 'create', 'update', 'delete'] };
     const output: Record<string, PortalAction[]> = {};
     for (const assignment of roles) {
       if (!assignment.branchId) continue;
@@ -455,7 +467,7 @@ export class AuthService {
     if (record && record.blockedUntil > Date.now()) {
       throw new AppError('AUTH_RATE_LIMITED', 429, 'Too many attempts. Try again later');
     }
-    if (record && record.blockedUntil <= Date.now()) this.failedLogins.delete(key);
+    if (record && record.blockedUntil > 0 && record.blockedUntil <= Date.now()) this.failedLogins.delete(key);
   }
 
   private recordLoginFailure(key: string): void {
@@ -480,9 +492,10 @@ function readLocale(value: unknown): LocaleCode {
   throw new AppError('INVALID_FIELD', 400, 'preferredLocale is not supported', { field: 'preferredLocale' });
 }
 
-function uniqueSlug(name: string, store: MemoryStore): string {
+function uniqueSlug(name: string, store: IdentityRepository): string {
   const base = slugify(name);
-  const existing = new Set(store.getState().branches.map((item) => item.slug));
+  if (store.persistent) return base + '-' + randomBytes(6).toString('hex');
+  const existing = new Set(store.listBranches().map((item) => item.slug));
   return existing.has(base) ? `${base}-${randomBytes(3).toString('hex')}` : base;
 }
 

@@ -30,7 +30,7 @@ async function jsonRequest(baseUrl: string, path: string, init: RequestInit = {}
 }
 
 async function startApp(): Promise<{ baseUrl: string; close: () => Promise<void> }> {
-  const server = createApp().listen(0, '127.0.0.1');
+  const server = createApp({ testMemory: true }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address() as AddressInfo;
   return {
@@ -151,13 +151,13 @@ for (const mode of ['production', 'staging', undefined, 'test', 'development']) 
 
 test('test admin has no fallback credentials and requires explicit opt-in', t => {
   configureSimulation(t, 'development');
-  assert.doesNotThrow(() => createApp());
+  assert.doesNotThrow(() => createApp({ testMemory: true }));
   process.env['RIBOYO_TEST_SUPER_ADMIN'] = '1';
-  assert.throws(() => createApp(), /Test admin requires/);
+  assert.throws(() => createApp({ testMemory: true }), /Test admin requires/);
   process.env['RIBOYO_TEST_ADMIN_EMAIL'] = randomEmail('qa');
-  assert.throws(() => createApp(), /Test admin requires/);
+  assert.throws(() => createApp({ testMemory: true }), /Test admin requires/);
   process.env['RIBOYO_TEST_ADMIN_PASSWORD'] = 'short';
-  assert.throws(() => createApp());
+  assert.throws(() => createApp({ testMemory: true }));
 });
 
 test('production refuses even an outstanding simulated challenge', t => {

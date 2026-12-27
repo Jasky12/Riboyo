@@ -1,4 +1,7 @@
 import { AuthService } from '../application/auth.service.ts';
+import { createDatabase } from '../db/client.ts';
+import { PostgresIdentity } from '../repositories/postgres-identity.ts';
+import { IdentityRepository } from '../repositories/identity.repository.ts';
 import { OwnerManagementService } from '../application/owner-management.service.ts';
 import { MenuManagementService } from '../application/menu-management.service.ts';
 import express from 'express';
@@ -20,17 +23,35 @@ import { seedData, testSeedData } from '../fixtures/seed.js';
 import { WaiterService } from '../application/waiter.service.ts';
 import { createWaiterRouter } from './waiter-routes.ts';
 
-export function createApp(): Express {
+export function createApp(options: { testMemory?: boolean } = {}): Express {
+  if (options.testMemory && !process.env['NODE_TEST_CONTEXT'])
+    throw new Error('Memory identity is restricted to unit tests');
+  const database = options.testMemory ? undefined : createDatabase();
+  const pg = database && new PostgresIdentity(database.pool);
   const demoEnabled = allowsSimulation() && process.env['RIBOYO_DEMO_DATA'] === '1';
-  const store = new MemoryStore((demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData);
+  const seed = structuredClone(
+    (!pg && demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData,
+  );
+  if (pg && demoEnabled && process.env['RIBOYO_DEMO_LINKS']) {
+    // Only operational fixtures. Tenant and staff UUIDs refer to the local database.
+    const links = JSON.parse(process.env['RIBOYO_DEMO_LINKS']);
+    const { menus, categories, products, sectors, tables, visits, orders } = seedData;
+    const operational = JSON.stringify(
+      { menus, categories, products, sectors, tables, visits, orders },
+      (_, v) => (typeof v === 'string' && Object.hasOwn(links, v) ? links[v] : v),
+    );
+    Object.assign(seed, JSON.parse(operational));
+  }
+  const store = new MemoryStore(seed, pg?.current);
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
-  const authService = new AuthService(store);
-  const ownerService = new OwnerManagementService(authService, store);
+  const identity = pg ? new IdentityRepository(pg.current, true) : store;
+  const authService = new AuthService(identity);
+  const ownerService = new OwnerManagementService(authService, identity);
   const menuService = new MenuManagementService(authService, store);
   const tableService = new TableManagementService(authService, store);
-  const waiterService = new WaiterService(authService,store);
-  if (allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
+  const waiterService = new WaiterService(authService, store);
+  if (!pg && allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
     if (!email || !/^[^@\s]+@example\.test$/.test(email) || !password || store.getUserByEmail(email)) {
@@ -38,12 +59,36 @@ export function createApp(): Express {
     }
     validatePassword(password);
     const user = store.createUser({
-      email, displayName: 'Super Admin M02', companyId: null, status: 'active',
-      preferredLocale: 'es', emailVerifiedAt: new Date().toISOString(), passwordHash: hashPassword(password),
+      email,
+      displayName: 'Super Admin M02',
+      companyId: null,
+      status: 'active',
+      preferredLocale: 'es',
+      emailVerifiedAt: new Date().toISOString(),
+      passwordHash: hashPassword(password),
     });
     store.createRoleAssignment({ userId: user.id, companyId: null, branchId: null, role: 'super_admin' });
   }
   const app = express();
+  app.locals.testMemory = options.testMemory === true;
+  app.locals.identity = pg;
+  app.locals.pool = database?.pool;
+  if (database) {
+    database.pool.on('error', () => console.error('PostgreSQL connection lost'));
+    const prune = setInterval(
+      () =>
+        void database.pool
+          .query('SELECT riboyo_prune_limits()')
+          .catch(() => console.error('Rate limit cleanup unavailable')),
+      3600000,
+    );
+    prune.unref();
+    app.locals.close = async () => {
+      clearInterval(prune);
+      await database.pool.end();
+    };
+  }
+  app.locals.tableScope = (qr: string) => store.findTableByQr(qr);
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
@@ -54,7 +99,7 @@ export function createApp(): Express {
   app.use('/api', createMenuRouter(menuService));
   app.use('/api', createPublicTableRouter(tableService));
   app.use('/api', createTableRouter(tableService));
-  app.use('/api', createWaiterRouter(waiterService,tableService));
+  app.use('/api', createWaiterRouter(waiterService, tableService));
   app.use(notFound);
   app.use(errorHandler);
 
