@@ -3,15 +3,11 @@ import { randomUUID as id } from 'node:crypto';
 import test from 'node:test';
 import pg from 'pg';
 
-test('Riboyo RLS isolates sectors, diners and sessions by company and branch', async () => {
-  const password = process.env.RIBOYO_TEST_PASSWORD;
-  assert.ok(password, 'Set RIBOYO_TEST_PASSWORD for the local integration test');
+test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by company and branch', async () => {
+  const connectionString = process.env.RIBOYO_TEST_DATABASE_URL;
+  assert.ok(connectionString, 'Set RIBOYO_TEST_DATABASE_URL for the local integration test');
   const client = new pg.Client({
-    host: '127.0.0.1',
-    port: 5432,
-    database: 'riboyo_test',
-    user: 'riboyo_test_login',
-    password,
+    connectionString,
     connectionTimeoutMillis: 5000,
   });
   const q = (sql, params) => client.query(sql, params);
@@ -37,6 +33,9 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
       const tables = [
         'branches',
         'users',
+        'menus',
+        'menu_categories',
+        'menu_products',
         'sectors',
         'dining_tables',
         'dining_visits',
@@ -92,6 +91,16 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
           h,
           t,
         ]);
+        await q("insert into menus(id,company_id,branch_id,name) values($1,$2,$3,'M')", [r.menus, c, h]);
+        await q(
+          "insert into menu_categories(id,company_id,branch_id,name,slug,sort_order,visible) values($1,$2,$3,'C','c',1,true)",
+          [r.menu_categories, c, h],
+        );
+        await q(
+          `insert into menu_products(id,company_id,branch_id,category_id,name,description,price,currency,translations,allergens,available,available_days,station,modifiers,published)
+          values($1,$2,$3,$4,'P','D',1,'CLP','{}','{}',true,'{1}','bar','[]',true)`,
+          [r.menu_products, c, h, r.menu_categories],
+        );
         await q("insert into diners(id,visit_id,nickname,token_hash) values($1,$2,'RLS',$3)", [d, v, id()]);
         await q(
           'insert into auth_sessions(id,user_id,branch_id,token_hash,expires_at) values($1,$2,$3,$4,now())',
@@ -104,7 +113,8 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
         a.users,
         id(),
       ]);
-      const targets = ['sectors', 'diners', 'auth_sessions'];
+      const catalog = ['menus', 'menu_categories', 'menu_products'];
+      const targets = [...catalog, 'dining_tables', 'sectors', 'diners', 'auth_sessions'];
       for (const [c, h, expected] of [
         ['', '', []],
         ['', a.branches, []],
@@ -117,7 +127,7 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
           const found = (await q('select id from ' + t + ' where id=any($1::uuid[])', [ids(t)])).rows.map(
             (r) => r.id,
           );
-          const want = expected.map((r) => r[t]);
+          const want = !h && catalog.includes(t) ? [] : expected.map((r) => r[t]);
           if (t === 'auth_sessions' && c === a.companies && !h) want.push(companySession);
           assert.deepEqual(found.sort(), want.sort());
         }
@@ -135,11 +145,23 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
       };
       for (const t of targets) {
         const patch = t === 'auth_sessions' ? 'last_seen_at=now()' : 'id=id';
-        assert.equal((await q('update ' + t + ' set ' + patch + ' where id=any($1::uuid[])', [ids(t)])).rowCount, 1);
+        assert.equal(
+          (await q('update ' + t + ' set ' + patch + ' where id=any($1::uuid[])', [ids(t)])).rowCount,
+          1,
+        );
       }
       await deny('update auth_sessions set id=id where id=$1', [a.auth_sessions]);
-      await deny("insert into role_assignments(user_id,company_id,role) values($1,$2,'super_admin')", [a.users,a.companies]);
+      await deny("insert into role_assignments(user_id,company_id,role) values($1,$2,'super_admin')", [
+        a.users,
+        a.companies,
+      ]);
       for (const r of [b, x]) {
+        for (const t of catalog)
+          await deny('update ' + t + ' set branch_id=$1 where id=$2', [r.branches, a[t]]);
+        await deny("insert into menus(company_id,branch_id,name) values($1,$2,'invalid')", [
+          r.companies,
+          r.branches,
+        ]);
         await deny(
           "insert into sectors(company_id,branch_id,name,normalized_name) values($1,$2,'bad','bad')",
           [r.companies, r.branches],

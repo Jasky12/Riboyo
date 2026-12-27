@@ -5,7 +5,7 @@ import { createApp } from '../src/http/app.ts';
 import { settlementScenario } from './settlement-scenario.ts';
 
 test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
-  const url = new URL(process.env.DATABASE_URL);
+  const url = new URL(process.env.RIBOYO_TEST_DATABASE_URL);
   assert.equal(url.hostname, '127.0.0.1');
   assert.equal(url.pathname, '/riboyo_test');
   assert.equal(url.username, 'riboyo_test_login');
@@ -25,7 +25,11 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = res.status === 204 ? {} : await res.json();
-    assert.equal(res.status, status, path + ' ' + res.status + ' ' + (data.error?.code ?? ''));
+    assert.equal(
+      res.status,
+      status,
+      path.replace(/tables\/[^/]+/, 'tables/[redacted]') + ' ' + res.status + ' ' + (data.error?.code ?? ''),
+    );
     return { ...data, cookie: res.headers.getSetCookie().at(-1)?.split(';')[0] };
   };
   const email = () => 'b03-' + randomUUID() + '@example.test';
@@ -104,6 +108,53 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   );
   await api('/owner/tables/' + table.id + '/visits', {}, owner.cookie, 201);
   await api('/public/tables/' + table.qrToken + '/visit', { name: 'Guest' });
+  await api('/owner/menu/menus', { name: 'Carta', published: true }, owner.cookie, 201);
+  const { category } = await api('/owner/menu/categories', { name: 'Carta' }, owner.cookie, 201);
+  const locales = ['es', 'en', 'fr', 'ht', 'pt', 'it'];
+  const translations = Object.fromEntries(
+    locales.map((code) => [code, { name: 'Plato ' + code, description: 'Texto ' + code }]),
+  );
+  const { product } = await api(
+    '/owner/menu/products',
+    {
+      name: 'Plato',
+      description: 'Descripción',
+      price: 7500,
+      published: true,
+      categoryId: category.id,
+      allergens: ['Leche'],
+      translations,
+      imageUrl: '/mesa-riboyo.png',
+      modifiers: [{ name: 'Salsa', min: 0, max: 1, options: [{ name: 'Ají', price: 200 }] }],
+    },
+    owner.cookie,
+    201,
+  );
+  const menu = '/public/tables/' + table.qrToken + '/menu';
+  const published = (await api(menu)).products[0];
+  assert.deepEqual(published.translations, translations);
+  assert.deepEqual(published.allergens, ['leche']);
+  assert.equal(published.imageUrl, product.imageUrl);
+  assert.deepEqual(published.modifiers, product.modifiers);
+  await api('/owner/menu/categories/' + category.id, undefined, owner.cookie, 409, 'DELETE');
+  await api('/owner/tables/sectors', { name: 'SALA' }, owner.cookie, 409);
+  await api('/owner/tables/' + table.id + '/visits', {}, owner.cookie, 409);
+  await api('/owner/tables/sectors/' + sector.id, { name: 'Terraza' }, owner.cookie, 200, 'PATCH');
+  await api('/owner/tables/' + table.id, { capacity: 6 }, owner.cookie, 200, 'PATCH');
+  const persistedTables = await api('/owner/tables', undefined, owner.cookie);
+  assert.equal(persistedTables.sectors[0].name, 'Terraza');
+  assert.equal(persistedTables.tables[0].capacity, 6);
+  await api('/owner/menu/categories/' + category.id, { visible: false }, owner.cookie, 200, 'PATCH');
+  assert.equal((await api(menu)).products.length, 0);
+  await api('/owner/menu/categories/' + category.id, { visible: true }, owner.cookie, 200, 'PATCH');
+  await api('/owner/menu/products/' + product.id, { available: false }, owner.cookie, 200, 'PATCH');
+  assert.equal((await api(menu)).products.length, 0);
+  await api('/owner/menu/products/' + product.id, { available: true }, owner.cookie, 200, 'PATCH');
+  await api('/owner/menu/products/' + product.id, { price: 1 }, other.cookie, 404, 'PATCH');
+  assert.equal((await api('/owner/menu?branchId=' + second.id, undefined, owner.cookie)).products.length, 0);
+  const rotated = (await api('/owner/tables/' + table.id + '/qr/revoke', {}, owner.cookie)).table;
+  await api(menu, undefined, '', 404);
+  await api('/public/tables/' + rotated.qrToken + '/menu');
   await api('/owner/company', { name: 'wrong' }, staff.cookie, 403, 'PATCH');
   await api('/auth/roles', { targetUserId: staff.profile.user.id, role: 'owner' }, a.cookie, 403);
   const path = '/owner/staff/' + staff.profile.user.id;
@@ -119,23 +170,24 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   const waiter = await loginStaff();
   await api('/waiter/' + branch.id + '/dashboard', undefined, waiter.cookie);
   await api('/waiter/' + second.id + '/dashboard', undefined, waiter.cookie, 403);
-  await api(path + '/status', { status: 'disabled' }, a.cookie, 200, 'PATCH');
+  const control = await api('/auth/login', credentials);
+  const changeBranch = (status) =>
+    api('/owner/branches/' + branch.id, { status }, control.cookie, 200, 'PATCH');
+  await changeBranch('inactive');
+  await api('/public/tables/' + rotated.qrToken + '/menu', undefined, '', 404);
   assert.equal(await me(waiter.cookie), false);
-  await api(path + '/status', { status: 'active' }, a.cookie, 200, 'PATCH');
-  const admin = await api('/auth/login', {
-    email: 'admin.b03@example.test',
-    password: process.env.RIBOYO_DEMO_SECRET,
-  });
-  assert.deepEqual(admin.profile.branches, []);
-  await api('/owner/dashboard', undefined, admin.cookie, 403);
-  const status = (s) =>
-    api('/admin/companies/' + branch.companyId + '/status', { status: s }, admin.cookie, 200, 'PATCH');
-  await status('suspended');
-  assert.equal(await me(owner.cookie), false);
-  assert(await me(other.cookie));
-  await api('/auth/login', credentials, '', 401);
-  await status('active');
-  assert.equal(await me(a.cookie), false);
+  await changeBranch('active');
+  assert.equal(await me(waiter.cookie), false, 'revoked branch session must stay revoked');
+  const restored = await loginStaff();
+  await api('/waiter/' + branch.id + '/dashboard', undefined, restored.cookie);
+  await api(path + '/status', { status: 'disabled' }, control.cookie, 200, 'PATCH');
+  assert.equal(await me(restored.cookie), false);
+  await api(path + '/status', { status: 'active' }, control.cookie, 200, 'PATCH');
+  // Company suspension is covered by the Super Admin unit suite. This
+  // PostgreSQL integration owns only its temporary company and must not depend
+  // on a demo Super Admin account or credentials from another environment.
+  assert.equal(await me(owner.cookie), false, 'reactivation never restores revoked sessions');
+  assert(await me(other.cookie), 'an unrelated test company remains isolated and active');
   const session = await api('/auth/login', credentials);
   const recovery = await api('/auth/recovery/request', { email: credentials.email });
   const newPassword = randomUUID();
@@ -155,12 +207,6 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   const bad = { email: email(), password: randomUUID() };
   for (let i = 0; i < 5; i++) await api('/auth/login', bad, '', 401);
   await api('/auth/login', bad, '', 429);
-  process.env.RIBOYO_DEMO_DATA = '1';
-  process.env.RIBOYO_DEMO_LINKS = JSON.stringify({
-    company_001: branch.companyId,
-    branch_001: branch.id,
-    user_demo_waiter: staff.profile.user.id,
-  });
   const restarted = createApp();
   const next = restarted.listen(0, '127.0.0.1');
   await new Promise((r) => next.once('listening', r));
@@ -181,8 +227,13 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     ).status,
     429,
   );
-  await settlementScenario('http://127.0.0.1:' + next.address().port + '/api', branch.id, {
-    email: invitation.email,
-    password: accept.password,
-  });
+  await settlementScenario(
+    'http://127.0.0.1:' + next.address().port + '/api',
+    branch.id,
+    {
+      email: invitation.email,
+      password: accept.password,
+    },
+    { qr: rotated.qrToken, table: table.id, product: product.id },
+  );
 });

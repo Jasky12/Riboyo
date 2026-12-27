@@ -4,10 +4,11 @@ export async function settlementScenario(
   url: string,
   branchId: string,
   credentials: { email: string; password: string },
+  persisted?: { qr: string; table: string; product: string },
 ) {
-  const guest = '/public/tables/demo-qr-mesa-02',
+  const guest = '/public/tables/' + (persisted?.qr ?? 'demo-qr-mesa-02'),
     staff = '/waiter/' + branchId,
-    bill = staff + '/tables/table_002/bill';
+    bill = staff + '/tables/' + (persisted?.table ?? 'table_002') + '/bill';
   function client() {
     let cookie = '';
     return async (path: string, body?: unknown, allow = false) => {
@@ -23,7 +24,14 @@ export async function settlementScenario(
           .join('; ');
       const data = await r.json().catch(() => null);
       if (allow) return r.status;
-      assert.ok(r.ok, path + ' ' + r.status + ' ' + JSON.stringify(data)?.slice(0, 150));
+      assert.ok(
+        r.ok,
+        path.replace(/tables\/[^/]+/, 'tables/[redacted]') +
+          ' ' +
+          r.status +
+          ' ' +
+          JSON.stringify(data)?.slice(0, 150),
+      );
       return data;
     };
   }
@@ -38,16 +46,18 @@ export async function settlementScenario(
   ]);
   assert.notEqual(ana.dinerId, leo.dinerId);
   assert.equal((await a(guest + '/visit')).dinerId, ana.dinerId);
-  assert.ok((await a(guest.replace('02', '01') + '/bill', undefined, true)) >= 400);
+  assert.ok(
+    (await a((persisted ? guest + 'invalid' : guest.replace('02', '01')) + '/bill', undefined, true)) >= 400,
+  );
   const order = {
-    lines: [{ productId: 'product_002', quantity: 1, optionIds: [] }],
+    lines: [{ productId: persisted?.product ?? 'product_002', quantity: 1, optionIds: [] }],
   };
   const [one, two] = await Promise.all([a(guest + '/orders', order), b(guest + '/orders', order)]);
   assert.equal((await a(guest + '/orders')).length, 1);
   assert.equal((await b(guest + '/orders'))[0].id, two.id);
   const state = () => a(guest + '/bill');
   assert.equal((await state()).total, 0);
-  await w(staff + '/orders/order_demo_002/decision', { decision: 'reject' });
+  if (!persisted) await w(staff + '/orders/order_demo_002/decision', { decision: 'reject' });
   for (const o of [one, two]) await w(staff + '/orders/' + o.id + '/decision', { decision: 'approve' });
   let s = await state();
   assert.equal(s.total, 15000);
@@ -115,5 +125,10 @@ export async function settlementScenario(
     action: 'close',
     confirm: true,
   });
+  const dashboard = await w(staff + '/dashboard');
+  const closedTable = dashboard.tables.find((table: { id: string }) => table.id === (persisted?.table ?? 'table_002'));
+  assert.equal(closedTable?.status, 'free');
+  assert.equal(closedTable?.activeVisitId ?? null, null);
+  assert.equal(closedTable?.qrToken, persisted?.qr ?? 'demo-qr-mesa-02');
   for (const user of [a, b]) assert.ok((await user(guest + '/bill', undefined, true)) >= 400);
 }
