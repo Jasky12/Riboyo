@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createDatabase } from './client.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const versions = ['0000_initial'];
+const versions = ['0000_initial', '0001_tenant_rls'];
 const { pool } = createDatabase();
 try {
   const client = await pool.connect();
