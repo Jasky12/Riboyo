@@ -39,6 +39,8 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+!server/.env.example
+!server/.env.local.example
 
 # Local editor configuration
 .vscode/
