@@ -7,13 +7,9 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'session:logout',
     'session:change_password',
     'company:read',
-    'branch:read',
-    'branch:switch',
     'users:read',
     'roles:manage',
     'security:manage',
-    'menu:read',
-    'menu:manage',
   ],
   owner: [
     'profile:read',

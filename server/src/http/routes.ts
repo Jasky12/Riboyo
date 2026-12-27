@@ -1,3 +1,4 @@
+import { execute } from './execute.ts';
 import { Router } from 'express';
 import { DemoService } from '../application/demo.service.ts';
 import { technicalOnlyGuard } from './auth-middleware.ts';
@@ -16,19 +17,54 @@ export function createApiRouter(service: DemoService, authService?: AuthService)
     });
   });
 
-  router.get('/demo/state', technicalOnlyGuard, (_request, response) => {
-    response.json(service.getState());
+  router.get('/demo/state', technicalOnlyGuard, async (request, response) => {
+    response.json(await execute(request, 'technicalState', () => service.getState()));
   });
 
-  router.post('/demo/probes', technicalOnlyGuard, (request, response) => {
-    response.status(201).json(service.createProbe(request.body));
+  router.post('/demo/probes', technicalOnlyGuard, async (request, response) => {
+    response
+      .status(201)
+      .json(await execute(request, 'technicalProbe', () => service.createProbe(request.body)));
   });
 
   if (authService) {
-    router.get('/admin/overview', (request, response) => response.json(authService.adminOverview(readCookie(request, SESSION_COOKIE))));
-    router.get('/admin/companies', (request, response) => response.json({ companies: authService.listAdminCompanies(readCookie(request, SESSION_COOKIE), typeof request.query['q'] === 'string' ? request.query['q'] : undefined) }));
-    router.patch('/admin/companies/:companyId/status', (request, response) => response.json({ company: authService.setCompanyStatus(readCookie(request, SESSION_COOKIE), request.params['companyId'], request.body?.status) }));
-    router.get('/admin/audit', (request, response) => response.json({ audit: authService.adminOverview(readCookie(request, SESSION_COOKIE)).recentAudit }));
+    router.get('/admin/overview', async (request, response) =>
+      response.json(
+        await execute(request, 'adminOverview', () =>
+          authService.adminOverview(readCookie(request, SESSION_COOKIE)),
+        ),
+      ),
+    );
+    router.get('/admin/companies', async (request, response) =>
+      response.json({
+        companies: await execute(request, 'listAdminCompanies', () =>
+          authService.listAdminCompanies(
+            readCookie(request, SESSION_COOKIE),
+            typeof request.query['q'] === 'string' ? request.query['q'] : undefined,
+          ),
+        ),
+      }),
+    );
+    router.patch('/admin/companies/:companyId/status', async (request, response) =>
+      response.json({
+        company: await execute(request, 'setCompanyStatus', () =>
+          authService.setCompanyStatus(
+            readCookie(request, SESSION_COOKIE),
+            request.params['companyId'],
+            request.body?.status,
+          ),
+        ),
+      }),
+    );
+    router.get('/admin/audit', async (request, response) =>
+      response.json({
+        audit: (
+          await execute(request, 'adminOverview', () =>
+            authService.adminOverview(readCookie(request, SESSION_COOKIE)),
+          )
+        ).recentAudit,
+      }),
+    );
   }
 
   return router;

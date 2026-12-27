@@ -7,7 +7,7 @@ import type { AdminAuditEvent, Branch, BranchStatus, Company, CurrencyCode, Paym
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import { hashPassword, validatePassword } from '../security/password.ts';
 import { allowsSimulation } from '../security/environment.ts';
-import { MemoryStore } from '../store/memory-store.ts';
+import { IdentityRepository } from '../repositories/identity.repository.ts';
 
 const INVITATION_TTL_MS = 48 * 60 * 60 * 1000;
 const ASSIGNABLE_ROLES = ['branch_admin', 'waiter', 'kitchen', 'bar'] as const;
@@ -40,15 +40,16 @@ export interface InvitationCreated extends OwnerInvitationSummary { token?: stri
 
 export class OwnerManagementService {
   private readonly auth: AuthService;
-  private readonly store: MemoryStore;
-  constructor(auth: AuthService, store: MemoryStore) { this.auth = auth; this.store = store; }
+  private readonly store: IdentityRepository;
+  constructor(auth: AuthService, store: IdentityRepository) { this.auth = auth; this.store = store; }
 
   dashboard(sessionToken: string | undefined, requestedBranchId?: string): OwnerDashboard {
     const context = this.portalContext(sessionToken);
     const companyId = context.user.companyId as string;
     const company = this.store.getCompany(companyId);
     if (!company) throw new AppError('RESOURCE_NOT_FOUND', 404, 'The company was not found');
-    const branches = this.auth.branchesForContext(context);
+    const branches = this.auth.branchesForContext(context).filter(branch =>
+      context.roleCodes.includes('owner') || context.roles.some(r => r.role === 'branch_admin' && r.branchId === branch.id));
     const visibleBranchIds = new Set(branches.map((branch) => branch.id));
     const selectedBranchId = requestedBranchId || null;
     if (selectedBranchId && !branches.some((branch) => branch.id === selectedBranchId)) this.notFound();
@@ -174,7 +175,7 @@ export class OwnerManagementService {
     if (!invitation || invitation.acceptedAt || invitation.revokedAt || Date.parse(invitation.expiresAt) <= Date.now()) this.notFound();
     const email = invitation.email;
     if (this.store.getUserByEmail(email)) this.notFound();
-    for (const assignment of invitation.assignments) this.requireBranch(invitation.companyId, assignment.branchId, true);
+    this.readAssignments(invitation.assignments, invitation.companyId);
     const displayName = requiredText(input['displayName'], 'displayName', 80);
     const password = requiredText(input['password'], 'password', 128);
     validatePassword(password);
@@ -365,9 +366,9 @@ function normalizeSlug(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || `riboyo-${randomBytes(3).toString('hex')}`;
 }
 
-function uniqueSlug(name: string, store: MemoryStore): string {
+function uniqueSlug(name: string, store: IdentityRepository): string {
   const base = normalizeSlug(name);
-  const existing = new Set(store.getState().branches.map((branch) => branch.slug));
+  const existing = new Set(store.listBranches().map((branch) => branch.slug));
   return existing.has(base) ? `${base}-${randomBytes(3).toString('hex')}` : base;
 }
 

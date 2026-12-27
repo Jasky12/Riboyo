@@ -133,8 +133,12 @@ test('Riboyo RLS isolates sectors, diners and sessions by company and branch', a
           await q('rollback to probe');
         }
       };
-      for (const t of targets)
-        assert.equal((await q('update ' + t + ' set id=id where id=any($1::uuid[])', [ids(t)])).rowCount, 1);
+      for (const t of targets) {
+        const patch = t === 'auth_sessions' ? 'last_seen_at=now()' : 'id=id';
+        assert.equal((await q('update ' + t + ' set ' + patch + ' where id=any($1::uuid[])', [ids(t)])).rowCount, 1);
+      }
+      await deny('update auth_sessions set id=id where id=$1', [a.auth_sessions]);
+      await deny("insert into role_assignments(user_id,company_id,role) values($1,$2,'super_admin')", [a.users,a.companies]);
       for (const r of [b, x]) {
         await deny(
           "insert into sectors(company_id,branch_id,name,normalized_name) values($1,$2,'bad','bad')",

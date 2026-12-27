@@ -214,7 +214,10 @@ export class MenuManagementService {
 
   private resolveBranch(context: AuthContext, requestedBranchId?: string): Branch {
     const companyId = context.user.companyId as string;
-    const branchId = requestedBranchId || context.session.activeBranchId || this.store.getBranchesForCompany(companyId)[0]?.id;
+    const branchId = requestedBranchId || context.session.activeBranchId;
+    if (!context.roleCodes.includes('owner') && !context.roles.some(r => r.role === 'branch_admin' && r.branchId === branchId)) {
+      throw new AppError('AUTH_FORBIDDEN', 403, 'Menu access denied for this branch');
+    }
     const branch = branchId ? this.store.getBranch(branchId) : undefined;
     if (!branch || branch.companyId !== companyId || branch.status === 'inactive') throw new AppError('RESOURCE_NOT_FOUND', 404, 'The requested branch was not found');
     return branch;

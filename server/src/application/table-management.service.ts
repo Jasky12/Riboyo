@@ -41,7 +41,7 @@ export class TableManagementService {
           b.id ===
           (id ??
             c.session.activeBranchId ??
-            this.auth.branchesForContext(c)[0]?.id),
+            (this.auth.branchesForContext(c).length === 1 ? this.auth.branchesForContext(c)[0]?.id : null)),
       );
     if (
       !b ||

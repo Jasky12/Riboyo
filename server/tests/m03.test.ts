@@ -108,7 +108,7 @@ test('M03 branch status and dashboard counters use stored records, not invented 
 });
 
 test('M03 HTTP routes expose only the signed-in Owner company and complete invite acceptance', async () => {
-  const server = createApp().listen(0, '127.0.0.1');
+  const server = createApp({ testMemory: true }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const request = (path: string, body?: unknown, cookie?: string, method = body ? 'POST' : 'GET') => fetch(`${baseUrl}/api${path}`, {

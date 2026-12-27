@@ -70,7 +70,7 @@ test('M04 denies cross-company catalog access and protects category deletion', (
 });
 
 test('M04 HTTP routes expose the owner catalog and reject unauthenticated access', async () => {
-  const server = createApp().listen(0, '127.0.0.1');
+  const server = createApp({ testMemory: true }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const request = (path: string, body?: unknown, cookie?: string, method = body ? 'POST' : 'GET') => fetch(`${baseUrl}/api${path}`, {

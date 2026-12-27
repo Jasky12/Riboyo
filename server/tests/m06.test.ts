@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createApp } from "../src/http/app.ts";
 process.env["NODE_ENV"] = "test";
 test("M06 public QR limits catalog to published, available, visible local products", async (ctx) => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp({ testMemory: true }).listen(0, "127.0.0.1");
   ctx.after(() => {
     server.close();
   });

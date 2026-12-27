@@ -171,7 +171,7 @@ test("M05 manager read-only", () => {
     assert.throws(f, { code: "AUTH_FORBIDDEN" });
 });
 test("M05 concurrent HTTP requests open one visit", async (ctx) => {
-  const server = createApp().listen(0, "127.0.0.1");
+  const server = createApp({ testMemory: true }).listen(0, "127.0.0.1");
   ctx.after(() => {
     server.close();
   });

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/http/app.ts';
 
 test('HTTP health and shared demo routes respond with JSON', async () => {
-  const server = createApp().listen(0, '127.0.0.1');
+  const server = createApp({ testMemory: true }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${address.port}`;
