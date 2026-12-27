@@ -1,3 +1,4 @@
+import {account,transact} from './accounts.ts';
 import { AuthService } from './auth.service.ts';
 import { MemoryStore } from '../store/memory-store.ts';
 import { AppError } from '../domain/errors.ts';
@@ -22,11 +23,12 @@ export class WaiterService {
     const tables=this.store.listTables(companyId,branchId);
     const orders=this.store.listOrders(companyId,branchId).filter(o=>{const t=tables.find(t=>t.id===o.tableId);return (!t?.assignedUserId||t.assignedUserId===c.user.id)&&(o.status!=='REJECTED'||o.waiterId===c.user.id);});
     const staff=this.store.listUsers().filter(u=>u.companyId===companyId&&u.status==='active'&&this.store.getRoleAssignmentsForUser(u.id).some(r=>r.branchId===branchId&&r.role==='waiter')).map(({id,displayName})=>({id,displayName}));
-    return {branch:this.store.getBranch(branchId),user:{id:c.user.id,displayName:c.user.displayName},tables,orders,staff};
+    const bills=tables.filter(t=>t.activeVisitId&&(!t.assignedUserId||t.assignedUserId===c.user.id)).map(t=>account(this.store,t));
+    return {bills,branch:this.store.getBranch(branchId),user:{id:c.user.id,displayName:c.user.displayName},tables,orders,staff};
   }
   private table(branchId:string,id:string):DiningTable{const t=this.store.getTable(id);if(!t||t.branchId!==branchId)throw denied();return t;}
-  private visit(t:DiningTable){const v=this.store.listVisits(t.companyId,t.branchId).find(v=>v.id===t.activeVisitId&&!v.endedAt&&Date.parse(v.expiresAt)>Date.now());if(!v)throw conflict();return v;}
-  create(token:string|undefined,branchId:string,input:unknown,source:'guest'|'waiter',qr?:string,guestSession?:string){
+  private visit(t:DiningTable){const v=this.store.listVisits(t.companyId,t.branchId).find(v=>v.id===t.activeVisitId&&!v.endedAt&&(Date.parse(v.expiresAt)>Date.now()||account(this.store,t).active||account(this.store,t).due>0));if(!v)throw conflict();return v;}
+  create(token:string|undefined,branchId:string,input:unknown,source:'guest'|'waiter',qr?:string,guestSession?:string,dinerId?:string,dinerName?:string){
     let waiterId:string|null=null;
     if(source==='waiter')waiterId=this.context(token,branchId).user.id;
     if(!input||typeof input!=='object')throw bad();
@@ -49,7 +51,7 @@ export class WaiterService {
       return {productId:p.id,name:p.name,imageUrl:p.imageUrl,quantity,unitPrice,extras:extras.map(({id,name,price})=>({id,name,price})),subtotal:quantity*unitPrice,station:p.station};
     });
     const note=typeof data.note==='string'?data.note.trim().slice(0,300):'';
-    const order=this.store.createOrder({companyId:t.companyId,branchId,tableId:t.id,visitId:visit.id,status:'PENDING_CONFIRMATION',source,waiterId,note,lines,total:lines.reduce((s,l)=>s+l.subtotal,0)});
+    const order=this.store.createOrder({companyId:t.companyId,branchId,tableId:t.id,visitId:visit.id,status:'PENDING_CONFIRMATION',source,waiterId,dinerId,dinerName,note,lines,total:lines.reduce((s,l)=>s+l.subtotal,0)});
     return order;
   }
   decide(token:string|undefined,branchId:string,id:string,decision:'approve'|'reject'){
@@ -115,14 +117,27 @@ export class WaiterService {
     if(lineIndexes.some(i=>!Number.isInteger(i)||o.lines[i]?.prepStatus!=='READY'))throw conflict();
     return this.saveLines(id,o.lines.map((l,i)=>lineIndexes.includes(i)?{...l,prepStatus:'SERVED'}:l));
   }
-  guestOrders(qr:string,session:string|undefined,tableService:{guest:(qr:string,session?:string)=>{until:number|null}}){
-    if(!session||!tableService.guest(qr,session).until)throw denied();
-    const t=this.store.findTableByQr(qr);if(!t)throw denied();
-    return this.store.listOrders(t.companyId,t.branchId).filter(o=>o.tableId===t.id&&o.visitId===t.activeVisitId);
+  bill(token:string|undefined,b:string,id:string,input:unknown){
+    const c=this.context(token,b),t=this.table(b,id);
+    this.visit(t);
+    if(t.companyId!==c.user.companyId||t.assignedUserId&&t.assignedUserId!==c.user.id)throw denied();
+    return transact(this.store,t,input,c.user.id,true);
   }
-  createGuest(qr:string,session:string|undefined,input:unknown,tableService:TableManagementService){
-    if(!session||!tableService.guest(qr,session).until)throw denied();
-    const t=this.store.findTableByQr(qr);if(!t)throw denied();
-    return this.create(undefined,t.branchId,{...(input as object),tableId:t.id},'guest',qr,session);
+  private diner(qr:string,session:string|undefined,tables:TableManagementService){
+    const g=tables.guest(qr,session),t=this.store.findTableByQr(qr);
+    if(!session||!g.until||!('dinerId' in g)||!g.dinerId||!t)throw denied();
+    return {t,id:g.dinerId,name:g.name};
+  }
+  guestBill(qr:string,session:string|undefined,tables:TableManagementService,input?:unknown){
+    const {t,id}=this.diner(qr,session,tables);
+    return input===undefined?account(this.store,t):transact(this.store,t,input,id,false);
+  }
+  guestOrders(qr:string,session:string|undefined,tables:TableManagementService){
+    const {t,id}=this.diner(qr,session,tables);
+    return this.store.listOrders(t.companyId,t.branchId).filter(o=>o.tableId===t.id&&o.visitId===t.activeVisitId&&o.dinerId===id);
+  }
+  createGuest(qr:string,session:string|undefined,input:unknown,tables:TableManagementService){
+    const {t,id,name}=this.diner(qr,session,tables);
+    return this.create(undefined,t.branchId,{...(input as object),tableId:t.id},'guest',qr,session,id,name);
   }
 }

@@ -1,3 +1,4 @@
+import { identify, ledger, checkClose, account } from './accounts.ts';
 import { randomBytes } from "node:crypto";
 import { MenuManagementService } from "./menu-management.service.ts";
 import { AuthService } from "./auth.service.ts";
@@ -21,7 +22,7 @@ export class TableManagementService {
   private store: MemoryStore;
   private guests = new Map<
     string,
-    { qr: string; visit: string; until: number }
+    { qr: string; visit: string; until: number; dinerId?:string }
   >();
   constructor(auth: AuthService, store: MemoryStore) {
     this.auth = auth;
@@ -78,8 +79,14 @@ export class TableManagementService {
       .find(
         (v) => v.id === t.activeVisitId && v.tableId === t.id && !v.endedAt,
       );
-    if (v && Date.parse(v.expiresAt) <= Date.now())
+    if (v && Date.parse(v.expiresAt) <= Date.now()) {
+      const bill=account(this.store,t);
+      if(bill.active||bill.due||bill.request){
+        this.store.updateVisit(v.id,{expiresAt:new Date(Date.now()+1800000).toISOString()});
+        return t;
+      }
       this.store.updateVisit(v.id, { endedAt: v.expiresAt });
+    }
     const active = v && Date.parse(v.expiresAt) > Date.now() ? v : null;
     const assignedUserId =
       active &&
@@ -293,6 +300,7 @@ export class TableManagementService {
   endVisit(token: Session, id: string) {
     const t = this.table(token, id);
     if (!t.activeVisitId) throw conflict();
+    checkClose(this.store,t);
     this.store.updateVisit(t.activeVisitId, {
       endedAt: new Date().toISOString(),
     });
@@ -317,7 +325,7 @@ export class TableManagementService {
       categories:catalog.categories.filter(c=>products.some(p=>p.categoryId===c.id))
         .sort((a,b)=>a.sortOrder-b.sortOrder).map(({id,name})=>({id,name}))};
   }
-  guest(qr: string, session?: string, join = false) {
+  guest(qr: string, session?: string, join = false,name?:unknown) {
     const raw = this.store.findTableByQr(qr);
     if (!raw) throw missing();
     const company = this.store.getCompany(raw.companyId),
@@ -333,8 +341,10 @@ export class TableManagementService {
     for (const [k, v] of this.guests) if (v.until <= now) this.guests.delete(k);
     const g = session ? this.guests.get(session) : undefined;
     const info = { company: company.name, branch: branch.name, table: t.name };
-    if (g && g.qr === qr && g.visit === t.activeVisitId)
-      return { ...info, until: g.until, session };
+    if (g && g.qr === qr && g.visit === t.activeVisitId){
+      if(join&&name!==undefined&&!g.dinerId)g.dinerId=identify(this.store,g.visit,name);
+      return {...info,until:g.until,session,dinerId:g.dinerId,name:g.dinerId?ledger(this.store,g.visit).names.get(g.dinerId):undefined};
+    }
     if (!join) return { ...info, until: null, session: undefined };
     if (!t.activeVisitId) throw conflict();
     const v = this.store
@@ -342,7 +352,8 @@ export class TableManagementService {
       .find((v) => v.id === t.activeVisitId)!;
     const until = Math.min(now + 1800000, Date.parse(v.expiresAt));
     session = this.newQr();
-    this.guests.set(session, { qr, visit: v.id, until });
-    return { ...info, until, session };
+    const dinerId=name===undefined?undefined:identify(this.store,v.id,name);
+    this.guests.set(session, { qr, visit: v.id, until,dinerId });
+    return { ...info, until, session,dinerId,name:dinerId?ledger(this.store,v.id).names.get(dinerId):undefined };
   }
 }

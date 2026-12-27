@@ -22,7 +22,7 @@ export function createPublicTableRouter(service: TableManagementService) {
     const { session, ...data } = service.guest(
       q.params.qr,
       readCookie(q, "rb_guest"),
-      q.method === "POST",
+      q.method === "POST", q.body?.name,
     );
     if (session)
       s.cookie("rb_guest", session, {

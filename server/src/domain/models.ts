@@ -130,7 +130,7 @@ export interface DiningTable { id: string; companyId: string; branchId: string; 
 export interface DiningVisit { id: string; companyId: string; branchId: string; tableId: string; token: string; startedAt: string; expiresAt: string; endedAt: string | null; }
 export type OrderStatus = 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'REJECTED' | 'PREPARING' | 'READY' | 'DELIVERED' | 'SERVED';
 export type PreparationStatus = 'PENDING' | 'PREPARING' | 'READY' | 'SERVED';
-export interface DiningOrder { id:string; companyId:string; branchId:string; tableId:string; visitId:string; status:OrderStatus; source:'guest'|'waiter'; createdAt:string; updatedAt:string; waiterId:string|null; note:string; total:number; lines:Array<{productId:string;name:string;imageUrl:string|null;quantity:number;unitPrice:number;extras:Array<{id:string;name:string;price:number}>;subtotal:number;station:'kitchen'|'bar'; prepStatus?:PreparationStatus}>; }
+export interface DiningOrder { dinerId?:string; dinerName?:string; id:string; companyId:string; branchId:string; tableId:string; visitId:string; status:OrderStatus; source:'guest'|'waiter'; createdAt:string; updatedAt:string; waiterId:string|null; note:string; total:number; lines:Array<{productId:string;name:string;imageUrl:string|null;quantity:number;unitPrice:number;extras:Array<{id:string;name:string;price:number}>;subtotal:number;station:'kitchen'|'bar'; prepStatus?:PreparationStatus}>; }
 
 export interface Probe {
   id: string;

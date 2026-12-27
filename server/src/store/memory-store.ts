@@ -8,6 +8,7 @@ function clone<T>(value: T): T {
 }
 
 export class MemoryStore {
+  readonly accounts=new Map<string,import('../application/accounts.ts').Ledger>();
   private readonly data: SeedData;
   private nextProbeNumber = 1;
 
@@ -307,7 +308,7 @@ export class MemoryStore {
   deleteTable(id:string):void{this.data.tables=this.data.tables.filter(x=>x.id!==id);}
   listVisits(companyId:string,branchId:string):DiningVisit[]{return clone(this.data.visits.filter(x=>x.companyId===companyId&&x.branchId===branchId));}
   createVisit(input:Omit<DiningVisit,'id'>):DiningVisit{const x={...input,id:this.newId('visit')};this.data.visits.push(x);return clone(x);}
-  updateVisit(id:string,patch:Partial<Pick<DiningVisit,'endedAt'>>):DiningVisit{const x=this.data.visits.find(v=>v.id===id);if(!x)throw new Error('Visit not found');Object.assign(x,patch);return clone(x);}
+  updateVisit(id:string,patch:Partial<Pick<DiningVisit,'endedAt'|'expiresAt'>>):DiningVisit{const x=this.data.visits.find(v=>v.id===id);if(!x)throw new Error('Visit not found');Object.assign(x,patch);return clone(x);}
 
   getModifierGroups(productId: string): ProductModifierGroup[] { return clone(this.data.products.find((product) => product.id === productId)?.modifiers ?? []); }
 

@@ -15,5 +15,8 @@ export function createWaiterRouter(service:WaiterService,tables:TableManagementS
  r.post('/waiter/:branchId/orders/:id/serve-lines',(q,s)=>s.json(service.serveLines(token(q),q.params.branchId,q.params.id,q.body?.lineIndexes)));
  r.get('/public/tables/:qr/orders',(q,s)=>s.json(service.guestOrders(q.params.qr,readCookie(q,'rb_guest'),tables)));
  r.post('/public/tables/:qr/orders',(q,s)=>s.status(201).json(service.createGuest(q.params.qr,readCookie(q,'rb_guest'),q.body,tables)));
+ r.post('/waiter/:branchId/tables/:id/bill',(q,s)=>s.json(service.bill(token(q),q.params.branchId,q.params.id,q.body)));
+ r.get('/public/tables/:qr/bill',(q,s)=>s.json(service.guestBill(q.params.qr,readCookie(q,'rb_guest'),tables)));
+ r.post('/public/tables/:qr/bill',(q,s)=>s.json(service.guestBill(q.params.qr,readCookie(q,'rb_guest'),tables,q.body??{})));
  return r;
 }
