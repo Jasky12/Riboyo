@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { IdentityRepository, type IdentityRows } from '../repositories/identity.repository.ts';
 import { randomUUID } from 'node:crypto';
 import { testSeedData } from '../fixtures/seed.js';
@@ -10,14 +11,17 @@ function clone<T>(value: T): T {
 
 export class MemoryStore extends IdentityRepository {
   readonly accounts=new Map<string,import('../application/accounts.ts').Ledger>();
-  private readonly data: Omit<SeedData,keyof IdentityRows>;
+  private readonly base: Omit<SeedData,keyof IdentityRows>;
+  readonly transaction = new AsyncLocalStorage<Omit<SeedData,keyof IdentityRows>>();
+  private get data() { return this.transaction.getStore() ?? this.base; }
+  get runtime() { return this.base; }
   private nextProbeNumber = 1;
 
   constructor(initialData: SeedData = testSeedData as SeedData, current?: () => IdentityRows) {
     const data = clone(initialData);
     super(current ?? (() => data), Boolean(current));
     const { probes, menus, categories, products, sectors, tables, visits, orders } = data;
-    this.data = { probes, menus, categories, products, sectors, tables, visits, orders };
+    this.base = { probes, menus, categories, products, sectors, tables, visits, orders };
     this.data.orders ??= [];
   }
   listOrders(companyId:string,branchId:string):DiningOrder[]{return clone((this.data.orders??[]).filter(o=>o.companyId===companyId&&o.branchId===branchId));}
@@ -115,6 +119,7 @@ export class MemoryStore extends IdentityRepository {
   getModifierGroups(productId: string): ProductModifierGroup[] { return clone(this.data.products.find((product) => product.id === productId)?.modifiers ?? []); }
 
   private newId(prefix: string): string {
+    if (this.persistent) return randomUUID();
     return `${prefix}_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
   }
 }

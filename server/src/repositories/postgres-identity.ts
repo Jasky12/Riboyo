@@ -1,3 +1,4 @@
+import type { PostgresOperationalRepository } from './postgres-operational.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,6 +15,9 @@ export interface Access {
   email?: string;
   invitation?: string;
   ip: string;
+  qr?: string;
+  operational?: boolean;
+  branch?: unknown;
   guest?: { companyId: string; branchId: string; assignedUserId?: string | null };
   targetCompany?: string;
 }
@@ -244,6 +248,7 @@ async function rate(c: PoolClient, a: Access) {
 
 export class PostgresIdentity {
   private readonly scope = new AsyncLocalStorage<IdentityRows>();
+  operational?: PostgresOperationalRepository;
   private readonly pool: Pool;
   constructor(pool: Pool) {
     this.pool = pool;
@@ -253,7 +258,7 @@ export class PostgresIdentity {
     if (!rows) throw new Error('Identity transaction required');
     return rows;
   };
-  async run<T>(a: Access, work: () => T): Promise<T> {
+  async run<T>(a: Access, work: () => T | Promise<T>): Promise<T> {
     const c = await this.pool.connect();
     let committed = false;
     try {
@@ -264,6 +269,10 @@ export class PostgresIdentity {
       if (access.rows[0].invalid)
         throw new AppError('DATABASE_ROLE_INVALID', 503, 'Application role required');
       const limitKey = await rate(c, a);
+      if (a.qr !== undefined) {
+        a.guest = (await c.query('select * from riboyo_qr_scope($1)', [a.qr])).rows[0];
+        if (!a.guest) throw new AppError('RESOURCE_NOT_FOUND', 404, 'Unavailable');
+      }
       const p = await resolve(c, a);
       if (p.uid && !p.cid && ['login', 'changePassword'].includes(a.operation)) {
         const issuer = process.env['RIBOYO_ADMIN_ISSUER'];
@@ -286,7 +295,24 @@ export class PostgresIdentity {
       await context(c, p, proof, p.bid);
       let result: T;
       try {
-        result = this.scope.run(rows, work);
+        const invoke = () => this.scope.run(rows, work);
+        if (a.operational && p.cid) {
+          if (!this.operational)
+            throw new AppError('DATABASE_UNAVAILABLE', 503, 'Operational repository required');
+          const requested = a.guest ? p.bid : a.branch || p.bid;
+          const branch = rows.branches.find((b) => b.id === requested && b.companyId === p.cid);
+          if (
+            !branch ||
+            branch.status === 'inactive' ||
+            (!a.guest &&
+              !rows.roleAssignments.some(
+                (r) => r.userId === p.uid && (r.role === 'owner' || r.branchId === branch.id),
+              ))
+          )
+            throw new AppError('AUTH_FORBIDDEN', 403, 'Branch access denied');
+          await context(c, p, proof, branch.id);
+          result = await this.operational.run(c, invoke);
+        } else result = await invoke();
       } catch (e) {
         if (limitKey && e instanceof AppError) {
           await c.query('COMMIT');
@@ -309,6 +335,7 @@ export class PostgresIdentity {
       if (error instanceof AppError) throw error;
       const cause = error instanceof Error ? (error.cause ?? error) : error;
       const code = (cause as { code?: string })?.code;
+      if (code === '23503') throw new AppError('CONFLICT', 409, 'Resource is in use');
       if (code === '23505')
         throw new AppError(
           a.operation === 'registerOwner' ? 'ACCOUNT_ALREADY_EXISTS' : 'CONFLICT',

@@ -22,6 +22,7 @@ import { createTableRouter, createPublicTableRouter } from './table-routes.ts';
 import { seedData, testSeedData } from '../fixtures/seed.js';
 import { WaiterService } from '../application/waiter.service.ts';
 import { createWaiterRouter } from './waiter-routes.ts';
+import { PostgresOperationalRepository } from '../repositories/postgres-operational.ts';
 
 export function createApp(options: { testMemory?: boolean } = {}): Express {
   if (options.testMemory && !process.env['NODE_TEST_CONTEXT'])
@@ -32,16 +33,6 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   const seed = structuredClone(
     (!pg && demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData,
   );
-  if (pg && demoEnabled && process.env['RIBOYO_DEMO_LINKS']) {
-    // Only operational fixtures. Tenant and staff UUIDs refer to the local database.
-    const links = JSON.parse(process.env['RIBOYO_DEMO_LINKS']);
-    const { menus, categories, products, sectors, tables, visits, orders } = seedData;
-    const operational = JSON.stringify(
-      { menus, categories, products, sectors, tables, visits, orders },
-      (_, v) => (typeof v === 'string' && Object.hasOwn(links, v) ? links[v] : v),
-    );
-    Object.assign(seed, JSON.parse(operational));
-  }
   const store = new MemoryStore(seed, pg?.current);
   const repository = new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
@@ -50,6 +41,7 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   const ownerService = new OwnerManagementService(authService, identity);
   const menuService = new MenuManagementService(authService, store);
   const tableService = new TableManagementService(authService, store);
+  if (pg) pg.operational = new PostgresOperationalRepository(store);
   const waiterService = new WaiterService(authService, store);
   if (!pg && allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
@@ -88,7 +80,6 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
       await database.pool.end();
     };
   }
-  app.locals.tableScope = (qr: string) => store.findTableByQr(qr);
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '16kb' }));
@@ -96,6 +87,10 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   app.use('/api', createApiRouter(service, authService));
   app.use('/api', createAuthRouter(authService));
   app.use('/api', createOwnerRouter(ownerService));
+  app.use('/api', (req, res, next) => {
+    res.locals.operational = true;
+    next();
+  });
   app.use('/api', createMenuRouter(menuService));
   app.use('/api', createPublicTableRouter(tableService));
   app.use('/api', createTableRouter(tableService));
