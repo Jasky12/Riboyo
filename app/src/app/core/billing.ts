@@ -208,7 +208,19 @@ export class Billing {
         next: (r) => {
           this.busy.set(false);
           if (action !== 'close') this.bill.set(r);
-          this.open(action === 'quote' ? 'method' : action === 'request' ? 'sent' : '');
+          // Keep the staff bill open after registering a payment.  Previously the
+          // dialog closed immediately, hiding the now-enabled close action and
+          // leaving the table occupied unless the operator reopened the request
+          // list manually.
+          this.open(
+            action === 'quote'
+              ? 'method'
+              : action === 'request'
+                ? 'sent'
+                : action === 'pay'
+                  ? 'staff'
+                  : '',
+          );
           this.changed.emit();
         },
         error: () => {
