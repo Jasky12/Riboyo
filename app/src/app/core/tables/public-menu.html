@@ -45,6 +45,7 @@
 @if (menu(); as m) {
   @let w = words();
   <rb-billing [qr]="qr" [place]="m.branch+' · '+m.table" [history]="historyOpen()" (identity)="restore($event)" (shared)="shared=$event" />
+  @if(cartError()){ <p role="alert">{{cartWarning()}}</p> }
   @if(historyOpen()){
     @if(!shared){
     <div class="receipts">
@@ -150,14 +151,20 @@
     <p>{{amount(line.product)}}</p>
     @for(extra of line.extras;track extra.id){<small>{{extra.name}} <b>+{{amount(line.product,extra.price)}}</b></small>}
     <div class="adjust">
-     <button [disabled]="line.quantity<=1" (click)="changeLine($index,-1)">−</button>{{line.quantity}}
-     <button [disabled]="line.quantity>=99" (click)="changeLine($index,1)">+</button>
-     <button [attr.aria-label]="labels[1]" (click)="editLine($index)"><ion-icon name="pencil-outline"/><span>{{labels[1]}}</span></button>
-     <button [attr.aria-label]="labels[2]" (click)="removeLine($index)"><ion-icon name="trash-outline"/></button>
+     <button [disabled]="line.quantity<=1" (click)="changeLine(line.index,-1)">−</button>{{line.quantity}}
+     <button [disabled]="line.quantity>=99" (click)="changeLine(line.index,1)">+</button>
+     <button [attr.aria-label]="labels[1]" (click)="editLine(line.index)"><ion-icon name="pencil-outline"/><span>{{labels[1]}}</span></button>
+     <button [attr.aria-label]="labels[2]" (click)="removeLine(line.index)"><ion-icon name="trash-outline"/></button>
     </div>
    </div>
   </div>
  } @empty { <p>{{labels[17]}}</p> }
+ @for(line of order();track $index){
+   @if(!isListed(line.productId)){
+     <p>{{t()[8]}} <button (click)="removeLine($index)">{{labels[2]}}</button></p>
+   }
+ }
+ @if(cartError()){ <p role="alert">{{cartWarning()}}</p> }
  @if(summary().length){
  <label class="notes">{{labels[3]}}<input maxlength="300" [value]="instructions()" (input)="instructions.set($any($event.target).value)" [placeholder]="labels[4]"/></label>
  <div class="pair sum">{{labels[19]}} <strong>{{amount(summary()[0].product,total())}}</strong></div>
@@ -169,7 +176,7 @@
  <button class="x" [attr.aria-label]="t()[12]" (click)="confirm.close()">×</button>
  <h3 id="confirm-title"><rb-accent-title [text]="labels[7]"/></h3><p>{{labels[8]}}</p>
  <div class="pair sum">{{labels[19]}} <strong>{{price(total(),original())}}</strong></div>
- <div class="pair"><button class="secondary" (click)="confirm.close()">{{labels[9]}}</button><button class="primary" [disabled]="!cartCount()" (click)="confirmOrder();confirm.close();cart.close()">{{labels[10]}}</button></div>
+ <div class="pair"><button class="secondary" (click)="confirm.close()">{{labels[9]}}</button><button class="primary" [disabled]="!cartCount() || !cartReady() || cartError() || sending()" (click)="confirmOrder();confirm.close();cart.close()">{{labels[10]}}</button></div>
 </dialog>
 <dialog #detail aria-labelledby="dish" (close)="selected.set(null)">
   @if (selected(); as p) {

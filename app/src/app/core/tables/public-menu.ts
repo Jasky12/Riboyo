@@ -6,7 +6,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { switchMap, timer, catchError, of } from 'rxjs';
+import { switchMap, timer, catchError, of, firstValueFrom } from 'rxjs';
 import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import {
@@ -32,6 +32,7 @@ import {
   type Menu,
   type Product,
 } from './public-menu-data';
+type Draft = {dinerId:string;version:string;note:string;lines:{productId:string;quantity:number;optionIds:string[]}[]};
 @Component({
   selector: 'rb-public-menu',
   standalone: true,
@@ -70,14 +71,15 @@ export class PublicMenu {
     it:'Il tuo ordine|Modifica|Elimina|Note (facoltative)|Es. senza cipolla, allergie…|Invia ordine|Continua|Inviare ordine?|Il cameriere deve approvare prima di inviare in cucina.|Indietro|Conferma ordine|I miei ordini|Ordine|In attesa di approvazione|Totale confermato|In attesa|Torna al menu|Ordine vuoto|Salva|Totale'
   })[this.i.locale()].split('|'));
   instructions = signal('');
-submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string; id: string; status: string; total: number; createdAt: string }>>([]);
+submitted = signal<Array<{ lines: Omit<ReturnType<PublicMenu['summary']>[number],'index'>[]; note:string; id: string; status: string; total: number; createdAt: string }>>([]);
+  isListed(id:string){return this.menu()?.products.some(p=>p.id===id);}
   cartCount = computed(() => this.order().reduce((total, line) => total + line.quantity, 0));
-  summary = computed(() => this.order().flatMap(line => {
+  summary = computed(() => this.order().flatMap((line,index) => {
     const product = this.menu()?.products.find(p => p.id === line.productId);
     if (!product) return [];
     const extras = product.modifiers.flatMap(g => g.options).filter(o => line.optionIds.includes(o.id));
     const subtotal = line.quantity * extras.reduce((sum, o) => sum + o.price, product.price);
-    return [{product, extras, subtotal, quantity: line.quantity}];
+    return [{product, extras, subtotal, quantity: line.quantity, index}];
   }));
   total = computed(() => this.summary().reduce((sum, line) => sum + line.subtotal, 0));
   confirmedTotal = computed(() => this.submitted().filter(x => ['CONFIRMED','PREPARING','READY','DELIVERED'].includes(x.status)).reduce((s, x) => s + x.total, 0));
@@ -97,23 +99,66 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     );
   });
   diner=signal('');
+  private draft?: Draft;
+  private epoch=0;
+  private saving=false;
+  sending=signal(false);
+  cartError=signal(false);
+  cartWarning=computed(()=>({
+    es:'No se pudo sincronizar el carrito. Recarga para recuperar la última versión guardada.',
+    en:'Cart sync failed. Reload to recover the last saved version.',
+    fr:'Synchronisation impossible. Rechargez pour récupérer le dernier panier enregistré.',
+    ht:'Panye a pa senkronize. Rechaje paj la pou jwenn dènye vèsyon ki te anrejistre a.',
+    pt:'Falha ao sincronizar o carrinho. Recarregue para recuperar a última versão salva.',
+    it:'Sincronizzazione non riuscita. Ricarica per recuperare l’ultimo carrello salvato.'
+  })[this.i.locale()]);
+  cartReady=signal(false);
+  private cartUrl(){return '/api/public/tables/'+encodeURIComponent(this.qr)+'/cart';}
   restore(id:string){
+    const epoch=++this.epoch;
+    this.draft=undefined;
+    this.cartReady.set(false);
+    this.saving=false;
+    this.sending.set(false);
+    this.cartError.set(false);
     this.diner.set(id);
-    if(!id){this.order.set([]);this.instructions.set('');this.submitted.set([]);this.historyOpen.set(false);return}
-    try{
-      const saved=JSON.parse(sessionStorage.getItem('riboyo.cart.'+id)||'null');
-      if(saved&&Array.isArray(saved.lines)){
-        this.order.set(saved.lines.filter((line:{productId:string})=>this.menu()?.products.some(p=>p.id===line.productId)));
-        this.instructions.set(saved.note||'');
-      }
-    }catch{}
+    this.order.set([]);this.instructions.set('');this.submitted.set([]);this.historyOpen.set(false);
+    if(!id)return;
+    this.http.get<Draft>(this.cartUrl()).subscribe({
+      next:d=>{
+        if(epoch!==this.epoch)return;
+        if(d.dinerId!==id){this.cartError.set(true);return;}
+        this.draft=d;
+        this.order.set(d.lines);
+        this.instructions.set(d.note);
+        this.cartReady.set(true);
+      },
+      error:()=>{if(epoch===this.epoch)this.cartError.set(true);}
+    });
     this.refreshOrders();
+  }
+  private async saveDraft(){
+    if(this.saving||!this.draft||this.sending()||this.cartError())return;
+    const epoch=this.epoch;
+    this.saving=true;
+    try{
+      while(this.draft && (this.draft.lines!==this.order()||this.draft.note!==this.instructions())){
+        const lines=this.order(),note=this.instructions();
+        const saved:Draft=await firstValueFrom(this.http.put<Draft>(this.cartUrl(),{...this.draft,lines,note}));
+        if(epoch!==this.epoch)return;
+        this.draft={...saved,lines};
+      }
+      this.cartReady.set(true);
+    }catch{if(epoch===this.epoch)this.cartError.set(true);}
+    finally{if(epoch===this.epoch)this.saving=false;}
   }
   constructor() {
     effect(()=>{
-      const id=this.diner();if(!id)return;
-      const cart={lines:this.order(),note:this.instructions()};
-      try{sessionStorage.setItem('riboyo.cart.'+id,JSON.stringify(cart))}catch{}
+      const lines=this.order(),note=this.instructions();
+      if(this.draft&&(lines!==this.draft.lines||note!==this.draft.note)){
+        this.cartReady.set(false);
+        void this.saveDraft();
+      }
     });
     timer(0,5000).pipe(takeUntilDestroyed()).subscribe(()=>this.refreshOrders());
     effect(() => {
@@ -134,7 +179,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     inject(ActivatedRoute)
       .params.pipe(
         switchMap(({ qr }) => {
-          this.diner.set('');this.qr=qr;
+          this.restore('');this.qr=qr;
           this.order.set([]); this.instructions.set(""); this.submitted.set([]); this.historyOpen.set(false);
           this.menu.set(null);
           this.filter.set('');
@@ -154,7 +199,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
       .subscribe((m) => {
         this.failed.set(!m);
         this.menu.set(m);
-        if (m) {this.order.update(lines => lines.filter(line => m.products.some(p => p.id === line.productId)));this.refreshOrders();}
+        if (m) this.refreshOrders();
         if (!m?.categories.some((c) => c.id === this.filter())) this.filter.set('');
         const p = this.selected();
         if (p && JSON.stringify(p) !== JSON.stringify(m?.products.find((x) => x.id === p.id)))
@@ -209,7 +254,7 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
   }
   addToOrder() {
     const product = this.selected();
-    if (!product) return;
+    if (!product || !this.draft || this.sending()) return;
     if (product.modifiers.some(g => this.count(g) < g.min)) return;
     const optionIds = [...this.choices()].sort();
     this.order.update((lines) => {
@@ -230,10 +275,20 @@ submitted = signal<Array<{ lines: ReturnType<PublicMenu['summary']>; note:string
     const dialog = this.dialog()?.nativeElement; dialog?.showModal();
   }
   confirmOrder() {
-    if (!this.order().length) return;
+    if (!this.order().length || !this.draft || this.sending() || !this.cartReady() ||
+        this.draft.lines!==this.order() || this.draft.note!==this.instructions() || this.cartError()) return;
+    const epoch=this.epoch;
+    this.sending.set(true);
     const url='/api/public/tables/'+encodeURIComponent(this.qr);
-    const submit=()=>this.http.post<{id:string}>(url+'/orders',{lines:this.order(),note:this.instructions()},{withCredentials:true}).subscribe({next:()=>{this.order.set([]);this.instructions.set('');this.historyOpen.set(true);this.refreshOrders();},error:()=>this.failed.set(true)});
-    submit();
+    this.http.post<{id:string;cartVersion:string}>(url+'/orders',{cartVersion:this.draft.version},{withCredentials:true}).subscribe({
+      next:r=>{
+        if(epoch!==this.epoch)return;
+        this.draft={version:r.cartVersion,dinerId:this.diner(),lines:[],note:''};
+        this.order.set(this.draft.lines);this.instructions.set('');
+        this.sending.set(false);this.historyOpen.set(true);this.refreshOrders();
+      },
+      error:()=>{if(epoch===this.epoch){this.sending.set(false);this.cartError.set(true);}}
+    });
   }
   refreshOrders(){const id=this.diner();if(!id||!this.qr||!this.menu())return;this.http.get<Array<{id:string;status:string;note:string;total:number;createdAt:string;lines:Array<{productId:string;quantity:number;subtotal:number;extras:Array<{id:string;name:string;price:number}>}>}>>('/api/public/tables/'+encodeURIComponent(this.qr)+'/orders',{withCredentials:true}).subscribe({next:orders=>{if(id!==this.diner()||!this.menu())return;const products=this.menu()!.products;this.submitted.set(orders.map(o=>({id:o.id,status:o.status,note:o.note,total:o.total,createdAt:o.createdAt,lines:o.lines.flatMap(l=>{const product=products.find(p=>p.id===l.productId);return product?[{product,quantity:l.quantity,subtotal:l.subtotal,extras:l.extras}]:[]})})).reverse());},error:()=>{}});}
   statusText(status:string){const labels:{[key:string]:string[]}={PENDING_CONFIRMATION:['Pendiente de aprobación','Pending approval','En attente de validation','Ap tann apwobasyon','Aguardando aprovação','In attesa di approvazione'],CONFIRMED:['Confirmado','Confirmed','Confirmé','Konfime','Confirmado','Confermato'],REJECTED:['Rechazado','Rejected','Refusé','Refize','Rejeitado','Rifiutato'],PREPARING:['En preparación','Preparing','En préparation','Ap prepare','Em preparo','In preparazione'],READY:['Listo','Ready','Prêt','Pare','Pronto','Pronto'],DELIVERED:['Entregado','Delivered','Livré','Livre','Entregue','Consegnato']};return labels[status]?.[['es','en','fr','ht','pt','it'].indexOf(this.i.locale())]??status;}

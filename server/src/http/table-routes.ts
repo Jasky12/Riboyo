@@ -23,7 +23,7 @@ export function createPublicTableRouter(service: TableManagementService) {
     if (!['POST', 'GET'].includes(q.method)) return s.sendStatus(405);
     const path = `/api/public/tables/${encodeURIComponent(q.params.qr)}`;
     const { session, ...data } = await execute(q, 'guest', () =>
-      service.guest(q.params.qr as string, readCookie(q, 'rb_guest'), q.method === 'POST', q.body?.name),
+      service.guestPersistent(q.params.qr as string, readCookie(q, 'rb_guest'), q.method === 'POST', q.body?.name),
     );
     if (session)
       s.cookie('rb_guest', session, {
