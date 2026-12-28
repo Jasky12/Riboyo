@@ -119,7 +119,13 @@ export class MenuProductsComponent {
   })[this.i18n.locale()]);
   constructor() {
     addIcons({ homeOutline, businessOutline, locationOutline, personOutline, restaurantOutline, qrCodeOutline, bagHandleOutline, barChartOutline, settingsOutline, calendarOutline, folderOutline, storefrontOutline, globeOutline, notificationsOutline, refreshOutline, searchOutline, optionsOutline, pencilOutline, copyOutline, trashOutline, checkmarkCircleOutline, cameraOutline, informationCircleOutline, languageOutline, layersOutline, pizzaOutline, leafOutline, fastFoodOutline, cafeOutline, iceCreamOutline, wineOutline, nutritionOutline, gridOutline });
-    this.load();
+    const profile = this.auth.profile();
+    const initial = profile?.activeBranchId ?? profile?.branches.find(b =>
+      (b as {status?:string}).status !== 'inactive' &&
+      profile.roles.some(r => r.role === 'owner' || (r.role === 'branch_admin' && r.branchId === b.id))
+    )?.id;
+    if (initial && !profile?.activeBranchId) this.setBranch(initial);
+    else this.load(initial ?? undefined);
   }
 
   load(branchId?: string): void {
@@ -127,7 +133,14 @@ export class MenuProductsComponent {
     this.api.ownerMenu(branchId || this.selectedBranchId() || undefined).subscribe({ next: (data) => { this.catalog.set(data); this.selectedBranchId.set(data.branch.id); if (this.selectedCategoryId() !== '*' && !data.categories.some((category) => category.id === this.selectedCategoryId())) this.selectedCategoryId.set(data.categories[0]?.id ?? ''); this.loading.set(false); this.error.set(''); }, error: () => { this.loading.set(false); this.error.set(this.t().error); } });
   }
 
-  setBranch(branchId: string): void { this.selectedBranchId.set(branchId); this.load(branchId); }
+  setBranch(branchId: string): void {
+    this.loading.set(true);
+    this.catalog.set(null);
+    this.auth.switchBranch(branchId).subscribe({
+      next: () => this.load(branchId),
+      error: () => { this.loading.set(false); this.error.set(this.t().error); },
+    });
+  }
   selectCategory(categoryId: string): void { this.selectedCategoryId.set(categoryId); this.activeTab.set('products'); }
   setLocale(value: string): void { this.i18n.setLocale(value as LocaleCode); }
   image(product: OwnerProduct): string { return product.imageUrl || '/mesa-riboyo.png'; }
@@ -217,7 +230,7 @@ export class MenuProductsComponent {
         canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
         const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
         const optimized = canvas.toDataURL(outputType, outputType === 'image/jpeg' ? 0.82 : undefined);
-        if (optimized.length > 2_700_000) { this.error.set(this.t().uploadHint); return; }
+        if (optimized.length > 2_500_000) { this.error.set(this.t().uploadHint); return; }
         this.productForm.imageUrl = optimized;
         this.photoPreview.set(optimized);
         this.change.markForCheck();
