@@ -12,12 +12,12 @@
     <span>{{t().menuProducts}}</span></a>}
   @if(canBranchAction('read')){ <a (click)="mobileNav.set(false)" routerLink="/owner/tables"><ion-icon
       aria-hidden="true" name="qr-code-outline"></ion-icon> <span>{{t().tablesQr}}</span></a>}
-  <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon>
-    <span>{{t().orders}}</span></button>
-  @if(canAccessOperations()){<a (click)="mobileNav.set(false)" routerLink="/kitchen">
-    <ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon>
-    <span>{{t().kitchen}}</span>
-  </a>}
+  @if(canAccessOperations('waiter')){<a (click)="mobileNav.set(false)" routerLink="/waiter">
+    <ion-icon aria-hidden="true" name="bag-handle-outline"></ion-icon><span>{{t().waiter}}</span></a>}
+  @if(canAccessOperations('kitchen')){<a (click)="mobileNav.set(false)" routerLink="/kitchen">
+    <ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon><span>{{t().kitchen}}</span></a>}
+  @if(canAccessOperations('bar')){<a (click)="mobileNav.set(false)" routerLink="/bar">
+    <ion-icon aria-hidden="true" name="restaurant-outline"></ion-icon><span>{{t().bar}}</span></a>}
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="bar-chart-outline"></ion-icon>
     <span>{{t().reports}}</span></button>
   <button disabled title="{{t().coming}}"><ion-icon aria-hidden="true" name="settings-outline"></ion-icon>
@@ -141,13 +141,13 @@
           <div>
             <h2><rb-accent-title [text]="t().staff" /></h2>
             <p>{{t().staffHint}}</p>
-          </div>@if(isOwner()){<button class="outline" (click)="openInvite()">♙＋ {{t().inviteStaff}}</button>}
+          </div>@if(canInviteStaff()){<button class="outline" (click)="openInvite()">♙＋ {{t().inviteStaff}}</button>}
         </div>
         @if(d.invitations.length){<div class="invites">@for(inv of d.invitations;track inv.id){<div class="invite-row">
             <span>✉</span>
             <div><strong>{{inv.email}}</strong><small>{{t().pending}} · {{inv.assignments.length}}
-                {{t().branches.toLowerCase()}}</small></div><span class="pending-tag">{{t().pending}}</span><button
-              class="icon-button" [title]="t().deactivate" (click)="revokeInvite(inv.id)">×</button>
+                {{t().branches.toLowerCase()}}</small></div><span class="pending-tag">{{t().pending}}</span>@if(canEditStaff()){<button
+              class="icon-button" [title]="t().deactivate" (click)="revokeInvite(inv.id)">×</button>}
           </div>}</div>}
         @if(d.staff.length){<div class="staff-table">
           <div class="staff-head">
@@ -161,7 +161,7 @@
             <div>{{branchNames(person)||'—'}}</div>
             <div><span class="staff-status" [class.disabled]="person.user.status!=='active'">●
                 {{person.user.status==='active'?t().active:t().inactive}}</span></div>
-            <div class="staff-actions">@if(isOwner()){<button class="icon-button" [title]="t().editAccess"
+            <div class="staff-actions">@if(canEditStaff()){<button class="icon-button" [title]="t().editAccess"
                 (click)="editStaff(person)">✎</button><button class="icon-button"
                 [title]="person.user.status==='active'?t().deactivate:t().reactivate"
                 (click)="confirmStaffStatus(person)">{{person.user.status==='active'?'Ⅱ':'✓'}}</button>}</div>
@@ -236,40 +236,42 @@
       <footer><button type="button" class="outline" (click)="dismiss()">{{t().cancel}}</button><button class="primary"
           [disabled]="busy()">{{t().save}}</button></footer>
     </form>}
-    @if(m==='invite'){<form (ngSubmit)="sendInvite()" class="form-grid"><label>{{t().email}}<input name="inviteEmail"
-          type="email" required [(ngModel)]="inviteForm.email"></label><label>{{t().branches}}<select
-          name="inviteBranch" required [(ngModel)]="inviteForm.branchId">
-          <option value="" disabled>—</option>@for(b of branches();track b.id){@if(b.status==='active'){<option
-            [value]="b.id">{{b.name}}</option>}}
-        </select></label><label>{{t().role}}<select name="inviteRole" [(ngModel)]="inviteForm.role">@for(r of
-          roles;track r){<option [value]="r">{{roleName(r)}}</option>}</select></label>@if(invitationLink()){<div
-        class="invite-link">
-        <p>{{t().inviteCreated}}</p><input readonly [value]="invitationLink()"><button type="button" class="outline"
-          (click)="copyInvite()">{{copied()?t().copied:t().inviteLink}}</button>
-      </div>}<footer><button type="button" class="outline"
-          (click)="dismiss()">{{t().close}}</button>@if(!invitationLink()){<button class="primary"
-          [disabled]="busy()">{{t().sendInvite}}</button>}</footer>
-    </form>}
-    @if(m==='staff'){
-    <form (ngSubmit)="saveAssignments()" class="form-grid">
+    <ng-template #permissions>
       <p>{{t().branchesAccess}} · {{roles.length}} {{t().role.toLowerCase()}}</p>
-      @for(b of branches(); track b.id){
+      @for(b of branches(); track b.id){@if(b.status==='active'){
       <fieldset>
         <legend>{{b.name}}</legend>
-        @for(r of roles; track r){
+        @for(r of assignableRoles(); track r){
+        @if(r==='branch_admin'){<strong>{{t().menuProducts}} · {{t().tablesQr}}</strong>}
+        @if(r==='waiter'){<strong>{{t().orders}}</strong>}
         <label class="check"><input type="checkbox" [checked]="hasAssignment(b.id,r)"
             (change)="toggleAssignment(b.id,r,$event)">{{roleName(r)}}</label>
-        @if(hasAssignment(b.id,r) && r==='branch_admin'){
+        @if(hasAssignment(b.id,r) && r==='branch_admin' && isOwner()){
         <div class="permission-grid">
           @for(action of actionCodes; track action){
-          <label class="check"><input type="checkbox" [checked]="hasAction(b.id,r,action)"
+          <label class="check"><input type="checkbox" [disabled]="action==='read'" [checked]="hasAction(b.id,r,action)"
               (change)="toggleAction(b.id,r,action)">{{actionLabels()[action]}}</label>
           }
         </div>
         }
         }
       </fieldset>
-      }
+      }}
+    </ng-template>
+    @if(m==='invite'){<form (ngSubmit)="sendInvite()" class="form-grid"><label>{{t().email}}<input name="inviteEmail"
+          type="email" required [(ngModel)]="inviteForm.email"></label>
+        @if(!invitationLink()){<ng-container *ngTemplateOutlet="permissions"/>}
+        @if(invitationLink()){<div
+        class="invite-link">
+        <p>{{t().inviteCreated}}</p><input readonly [value]="invitationLink()"><button type="button" class="outline"
+          (click)="copyInvite()">{{copied()?t().copied:t().inviteLink}}</button>
+      </div>}<footer><button type="button" class="outline"
+          (click)="dismiss()">{{t().close}}</button>@if(!invitationLink()){<button class="primary"
+          [disabled]="busy() || !assignmentForm.assignments.length">{{t().sendInvite}}</button>}</footer>
+    </form>}
+    @if(m==='staff'){
+    <form (ngSubmit)="saveAssignments()" class="form-grid">
+      <ng-container *ngTemplateOutlet="permissions"/>
       <footer><button type="button" class="outline" (click)="dismiss()">{{t().cancel}}</button><button class="primary"
           [disabled]="busy()">{{t().save}}</button></footer>
     </form>
