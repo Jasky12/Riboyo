@@ -261,8 +261,10 @@ export class PostgresIdentity {
   async run<T>(a: Access, work: () => T | Promise<T>): Promise<T> {
     const c = await this.pool.connect();
     let committed = false;
+    let discard = false;
     try {
       await c.query('BEGIN');
+      await c.query("SET LOCAL statement_timeout='10s'");
       const access = await c.query(
         "select rolsuper or rolbypassrls or not pg_has_role('riboyo_app','USAGE') or pg_has_role((select relowner from pg_class where oid='public.users'::regclass), 'USAGE') as invalid from pg_roles where rolname=current_user",
       );
@@ -331,26 +333,34 @@ export class PostgresIdentity {
       await c.query('COMMIT');
       return result;
     } catch (error) {
-      if (!committed) await c.query('ROLLBACK');
+      if (!committed) {
+        try {
+          await c.query('ROLLBACK');
+        } catch {
+          discard = true;
+          throw new AppError('DATABASE_UNAVAILABLE', 503, 'Transaction cleanup failed');
+        }
+      }
       if (error instanceof AppError) throw error;
       const cause = error instanceof Error ? (error.cause ?? error) : error;
       const code = (cause as { code?: string })?.code;
       if (code === '23503') throw new AppError('CONFLICT', 409, 'Resource is in use');
-      if (code === '23505')
+      if (code === '23505') {
         throw new AppError(
           a.operation === 'registerOwner' ? 'ACCOUNT_ALREADY_EXISTS' : 'CONFLICT',
           409,
           'Account or resource already exists',
         );
+      }
       console.error('Identity transaction failed', a.operation, code);
       throw new AppError('DATABASE_UNAVAILABLE', 503, 'Identity service unavailable');
     } finally {
       try {
-        await c.query('DISCARD ALL');
-        c.release();
+        if (!discard) await c.query('DISCARD ALL');
       } catch {
-        c.release(true);
+        discard = true;
       }
+      c.release(discard);
     }
   }
 }

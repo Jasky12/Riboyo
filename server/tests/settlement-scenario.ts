@@ -37,8 +37,10 @@ export async function settlementScenario(
   }
   const a = client(),
     b = client(),
-    w = client();
+    w = client(),
+    w2 = client();
   await w('/auth/login', credentials);
+  await w2('/auth/login', credentials);
   assert.ok((await a(guest + '/bill', undefined, true)) >= 400);
   const [ana, leo] = await Promise.all([
     a(guest + '/visit', { name: 'Ana' }),
@@ -120,11 +122,14 @@ export async function settlementScenario(
       });
     await w(staff + '/orders/' + o.id + '/deliver', {});
   }
-  await w(bill, {
-    version: (await state()).version,
-    action: 'close',
-    confirm: true,
-  });
+  const finalVersion = (await state()).version;
+  assert.deepEqual(
+    (await Promise.all([
+      w(bill, { version: finalVersion, action: 'close', confirm: true }, true),
+      w2(bill, { version: finalVersion, action: 'close', confirm: true }, true),
+    ])).sort(),
+    [200, 409],
+  );
   const dashboard = await w(staff + '/dashboard');
   const closedTable = dashboard.tables.find((table: { id: string }) => table.id === (persisted?.table ?? 'table_002'));
   assert.equal(closedTable?.status, 'free');
