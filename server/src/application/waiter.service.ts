@@ -1,3 +1,4 @@
+import { operationalAccess } from '../domain/permissions.ts';
 import {account,transact} from './accounts.ts';
 import { AuthService } from './auth.service.ts';
 import type { OperationalRepository } from '../repositories/operational.repository.ts';
@@ -13,28 +14,37 @@ export class WaiterService {
   constructor(auth:AuthService,store:OperationalRepository){this.auth=auth;this.store=store;}
   private context(token:string|undefined, branchId:string){
     const c=this.auth.requireContext(token);
-    const branch=this.store.getBranch(branchId);
-    if(!branch||branch.companyId!==c.user.companyId||branch.status!=='active'||!c.roles.some(r=>r.branchId===branchId&&r.role==='waiter'))throw denied();
-    this.auth.requireBranchAction(c,branchId,'read');
+    if(!this.auth.canOperate(c,branchId,'waiter'))throw denied();
     return c;
+  }
+  staffPrincipal(token:string|undefined, branchId:string, notifications=false){
+    const c=this.auth.requireContext(token);
+    if(!this.auth.canOperate(c,branchId,'waiter') && !(notifications &&
+      (this.auth.canOperate(c,branchId,'kitchen') || this.auth.canOperate(c,branchId,'bar'))))throw denied();
+    return {id:c.user.id,companyId:c.user.companyId!};
   }
   dashboard(token:string|undefined,branchId:string){
     const c=this.context(token,branchId),companyId=c.user.companyId!;
     const tables=this.store.listTables(companyId,branchId);
-    const orders=this.store.listOrders(companyId,branchId).filter(o=>{const t=tables.find(t=>t.id===o.tableId);return (!t?.assignedUserId||t.assignedUserId===c.user.id)&&(o.status!=='REJECTED'||o.waiterId===c.user.id);});
-    const staff=this.store.listUsers().filter(u=>u.companyId===companyId&&u.status==='active'&&this.store.getRoleAssignmentsForUser(u.id).some(r=>r.branchId===branchId&&r.role==='waiter')).map(({id,displayName})=>({id,displayName}));
-    const bills=tables.filter(t=>t.activeVisitId&&(!t.assignedUserId||t.assignedUserId===c.user.id)).map(t=>account(this.store,t));
+    const orders=this.store.listOrders(companyId,branchId).filter(o=>{const t=tables.find(t=>t.id===o.tableId);return c.roleCodes.includes("owner") || (!t?.assignedUserId||t.assignedUserId===c.user.id)&&(o.status!=='REJECTED'||o.waiterId===c.user.id);});
+    const staff=this.store.listUsers().filter(u=>u.companyId===companyId&&u.status==='active'&&operationalAccess(this.store.getRoleAssignmentsForUser(u.id),companyId,branchId,'waiter')).map(({id,displayName})=>({id,displayName}));
+    const bills=tables.filter(t=>t.activeVisitId&&(c.roleCodes.includes('owner')||!t.assignedUserId||t.assignedUserId===c.user.id)).map(t=>account(this.store,t));
     return {bills,branch:this.store.getBranch(branchId),user:{id:c.user.id,displayName:c.user.displayName},tables,orders,staff};
   }
   private table(branchId:string,id:string):DiningTable{const t=this.store.getTable(id);if(!t||t.branchId!==branchId)throw denied();return t;}
   private visit(t:DiningTable){const v=this.store.listVisits(t.companyId,t.branchId).find(v=>v.id===t.activeVisitId&&!v.endedAt&&(Date.parse(v.expiresAt)>Date.now()||account(this.store,t).active||account(this.store,t).due>0));if(!v)throw conflict();return v;}
   create(token:string|undefined,branchId:string,input:unknown,source:'guest'|'waiter',qr?:string,guestSession?:string,dinerId?:string,dinerName?:string){
     let waiterId:string|null=null;
-    if(source==='waiter')waiterId=this.context(token,branchId).user.id;
+    const actor=source==='waiter'?this.context(token,branchId):undefined;
+    if(actor)waiterId=actor.user.id;
     if(!input||typeof input!=='object')throw bad();
     const data=input as {tableId?:unknown;lines?:unknown;note?:unknown};
     if(typeof data.tableId!=='string'||!Array.isArray(data.lines)||data.lines.length<1||data.lines.length>30)throw bad();
     const t=this.table(branchId,data.tableId),visit=this.visit(t);
+    if(actor && t.assignedUserId && t.assignedUserId!==actor.user.id){
+      if(!actor.roleCodes.includes('owner'))throw denied();
+      waiterId=t.assignedUserId;
+    }
     if(source==='guest'&&(!qr||t.qrToken!==qr||!guestSession))throw denied();
     const lines=this.priceLines(t,data.lines);
     const note=typeof data.note==='string'?data.note.trim().slice(0,300):'';
@@ -76,16 +86,16 @@ export class WaiterService {
     if(!o||o.branchId!==branchId||o.companyId!==c.user.companyId)throw denied();
     if(o.status!=='PENDING_CONFIRMATION')throw conflict();
     const t=this.table(branchId,o.tableId);this.visit(t);
-    if(o.waiterId&&o.waiterId!==c.user.id)throw denied();
-    if(t.assignedUserId&&t.assignedUserId!==c.user.id)throw denied();
+    if(decision!=='approve'&&decision!=='reject')throw bad();
+    if(!c.roleCodes.includes('owner') && (o.waiterId&&o.waiterId!==c.user.id||t.assignedUserId&&t.assignedUserId!==c.user.id))throw denied();
     if(decision==='approve'&&!t.assignedUserId)this.store.updateTable(t.id,{assignedUserId:c.user.id,status:'occupied_assigned'});
-    return this.store.updateOrder(id,{status:decision==='approve'?'CONFIRMED':'REJECTED',waiterId:c.user.id});
+    return this.store.updateOrder(id,{status:decision==='approve'?'CONFIRMED':'REJECTED',waiterId:t.assignedUserId??c.user.id});
   }
   transfer(token:string|undefined,branchId:string,tableId:string,toUserId:string){
     const c=this.context(token,branchId),t=this.table(branchId,tableId);this.visit(t);
-    if(t.assignedUserId!==c.user.id)throw denied();
+    if(!t.assignedUserId || (t.assignedUserId!==c.user.id&&!c.roleCodes.includes('owner')))throw denied();
     const target=this.store.getUserById(toUserId);
-    if(!target||target.companyId!==c.user.companyId||target.status!=='active'||!this.store.getRoleAssignmentsForUser(toUserId).some(r=>r.branchId===branchId&&r.role==='waiter'))throw denied();
+    if(!target||target.companyId!==c.user.companyId||target.status!=='active'||!operationalAccess(this.store.getRoleAssignmentsForUser(toUserId),t.companyId,branchId,'waiter'))throw denied();
     for(const order of this.store.listOrders(t.companyId,branchId)){
       if(order.visitId===t.activeVisitId && order.tableId===t.id && !['REJECTED','DELIVERED'].includes(order.status)) this.store.updateOrder(order.id,{waiterId:toUserId});
     }
@@ -103,10 +113,8 @@ export class WaiterService {
     return this.store.updateOrder(id,{lines,status});
   }
   private stationContext(token:string|undefined,branchId:string,station:'kitchen'|'bar'){
-    const c=this.auth.requireContext(token),branch=this.store.getBranch(branchId);
-    if(!branch||branch.companyId!==c.user.companyId||branch.status!=='active')throw denied();
-    if(!c.roles.some(r=>r.branchId===branchId&&(r.role===station||r.role==='waiter')))throw denied();
-    this.auth.requireBranchAction(c,branchId,'read');
+    const c=this.auth.requireContext(token);
+    if(!this.auth.canOperate(c,branchId,station))throw denied();
     return c;
   }
   stationDashboard(token:string|undefined,branchId:string,station:'kitchen'|'bar'){
@@ -129,7 +137,7 @@ export class WaiterService {
   }
   serveLines(token:string|undefined,branchId:string,id:string,lineIndexes:number[]){
     const c=this.context(token,branchId),o=this.store.getOrder(id);
-    if(!o||o.companyId!==c.user.companyId||o.branchId!==branchId||o.waiterId!==c.user.id||!['READY','PREPARING'].includes(o.status))throw denied();
+    if(!o||o.companyId!==c.user.companyId||o.branchId!==branchId||(o.waiterId!==c.user.id&&!c.roleCodes.includes('owner'))||!['READY','PREPARING'].includes(o.status))throw denied();
     if(!Array.isArray(lineIndexes)||!lineIndexes.length||new Set(lineIndexes).size!==lineIndexes.length)throw bad();
     if(lineIndexes.some(i=>!Number.isInteger(i)||o.lines[i]?.prepStatus!=='READY'))throw conflict();
     return this.saveLines(id,o.lines.map((l,i)=>lineIndexes.includes(i)?{...l,prepStatus:'SERVED'}:l));
@@ -137,7 +145,8 @@ export class WaiterService {
   bill(token:string|undefined,b:string,id:string,input:unknown){
     const c=this.context(token,b),t=this.table(b,id);
     this.visit(t);
-    if(t.companyId!==c.user.companyId||t.assignedUserId&&t.assignedUserId!==c.user.id)throw denied();
+    if(t.assignedUserId&&t.assignedUserId!==c.user.id&&!c.roleCodes.includes('owner'))throw denied();
+    if(t.companyId!==c.user.companyId)throw denied();
     return transact(this.store,t,input,c.user.id,true);
   }
   private async diner(qr:string,session:string|undefined,tables:TableManagementService){

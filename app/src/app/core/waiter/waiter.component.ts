@@ -44,8 +44,22 @@ export class WaiterComponent{
  readonly activeNotice=computed(()=>!this.station&&this.notice()?this.pending()[0]??null:null);
  readonly manualOpen=signal(false);readonly manualTable=signal('');readonly manualProduct=signal('');readonly manualQty=signal(1);readonly manualProducts=signal<Array<{id:string;name:string;price:number}>>([]);
  private timer!:ReturnType<typeof setInterval>;branchId='';
- constructor(){const tab=this.route.snapshot.queryParamMap.get('tab');if(tab==='tables'||tab==='orders'||tab==='ready')this.tab.set(tab);if(this.station&&!this.auth.profile()?.roles.some(r=>r.role==='waiter'))return;this.branchId=this.auth.profile()?.activeBranchId??this.auth.profile()?.branches[0]?.id??'';this.reload();this.timer=setInterval(()=>this.reload(),5000);inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));}
- reload(){if(!this.branchId)return;this.http.get<Dashboard>(`/api/waiter/${this.branchId}/dashboard`,{withCredentials:true}).subscribe({next:d=>{const prev=this.dashboard()?.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length??0;this.dashboard.set(d);if(!this.station&&!this.selected()&&!this.manualOpen()&&!this.transferTable()&&this.tab()==='home'&&d.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length>prev)this.notice.set(true);},error:()=>this.error.set('No se pudo actualizar el panel.')});}
+ readonly area=this.route.snapshot.routeConfig?.path==='bar'?'bar':this.station?'kitchen':'waiter';
+ readonly locations=computed(()=>this.auth.operatingBranches(this.area));
+ can(area:'waiter'|'kitchen'|'bar'){return this.auth.operatingBranches(area).some(b=>b.id===this.branchId);}
+ chooseBranch(id:string){
+   if(this.locations().some(b=>b.id===id))this.auth.switchBranch(id).subscribe({next:()=>location.reload(),error:()=>this.logout()});
+ }
+ constructor(){
+   const tab=this.route.snapshot.queryParamMap.get('tab');
+   if(tab==='tables'||tab==='orders'||tab==='ready')this.tab.set(tab);
+   this.branchId=this.auth.operationBranch(this.area)?.id??'';
+   if(!this.can('waiter'))return;
+   this.reload();
+   this.timer=setInterval(()=>this.reload(),5000);
+   inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));
+ }
+ reload(){if(!this.branchId)return;this.http.get<Dashboard>(`/api/waiter/${this.branchId}/dashboard`,{withCredentials:true}).subscribe({next:d=>{const prev=this.dashboard()?.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length??0;this.dashboard.set(d);if(!this.station&&!this.selected()&&!this.manualOpen()&&!this.transferTable()&&this.tab()==='home'&&d.orders.filter(o=>o.status==='PENDING_CONFIRMATION').length>prev)this.notice.set(true);},error:e=>{if(e.status===401||e.status===403){this.dashboard.set(null);clearInterval(this.timer);this.router.navigateByUrl('/');}else this.error.set('No se pudo actualizar el panel.')}});}
  select(o:Order){this.selected.set(o);this.notice.set(false);}
  act(){const o=this.selected(),decision=this.decision();if(!o||!decision)return;this.http.post(`/api/waiter/${this.branchId}/orders/${o.id}/decision`,{decision},{withCredentials:true}).subscribe({next:()=>{this.selected.set(null);this.decision.set(null);this.reload();},error:()=>{this.decision.set(null);this.error.set('El pedido cambió o no tienes permiso.');this.reload();}});}
  deliver(o:Order){this.http.post(`/api/waiter/${this.branchId}/orders/${o.id}/deliver`,{},{withCredentials:true}).subscribe({next:()=>this.reload(),error:()=>this.error.set('No autorizado.')});}

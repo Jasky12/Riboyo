@@ -1,6 +1,6 @@
 <h1><svg viewBox="0 0 24 24"><path d="M5 16a5 5 0 0 1 2-10 6 6 0 0 1 10 0 5 5 0 0 1 2 10v5H5ZM5 18h14"/></svg>{{station()==='bar'?l().bar:l().title}}</h1>
-<div class="choice"><b>{{board()?.branch?.name}}</b><select [attr.aria-label]="l().title" (change)="choose($any($event.target).value)">@for(f of filters;track f){<option [value]="f" [selected]="filter()===f">{{l()[f]}}</option>}</select></div>
-<nav>@for(f of filters;track f){<button [class.on]="filter()===f" (click)="choose(f)"><svg viewBox="0 0 24 24"><path [attr.d]="icons[f]"/></svg>{{l()[f]}}</button>}</nav>
+<div class="choice"><b>{{board()?.branch?.name}}</b><select [attr.aria-label]="l().title" (change)="choose($any($event.target).value)">@for(f of filters();track f){<option [value]="f" [selected]="filter()===f">{{l()[f]}}</option>}</select></div>
+<nav>@for(f of filters();track f){<button [class.on]="filter()===f" (click)="choose(f)"><svg viewBox="0 0 24 24"><path [attr.d]="icons[f]"/></svg>{{l()[f]}}</button>}</nav>
 @if(error()){<p role="alert">{{error()}}</p>}
 <div class="tabs">@for(key of keys;track key){<button [class.on]="tab()===key" (click)="tab.set(key)">{{l()[key]}} <em>{{columns()[key].length}}</em></button>}</div>
 <div class="board">@for(key of keys;track key){

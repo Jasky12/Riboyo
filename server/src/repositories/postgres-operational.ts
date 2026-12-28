@@ -307,10 +307,10 @@ export class PostgresOperationalRepository {
       and ($3::uuid is null or user_id=$3 or user_id is null) order by created_at desc limit 100`, [companyId, branchId, userId ?? null]);
     return result.rows;
   }
-  async markNotification(companyId: string, branchId: string, id: string) {
+  async markNotification(companyId: string, branchId: string, id: string, userId: string) {
     const c = this.client();
     const result = await c.query(`update operational_notifications set read_at=now()
-      where id=$1 and company_id=$2 and branch_id=$3 returning *`, [id, companyId, branchId]);
+      where id=$1 and company_id=$2 and branch_id=$3 and (user_id is null or user_id=$4) returning *`, [id, companyId, branchId, userId]);
     if (!result.rowCount) throw Object.assign(new Error('Notification not found'), { code: 'ENOENT' });
     return result.rows[0];
   }

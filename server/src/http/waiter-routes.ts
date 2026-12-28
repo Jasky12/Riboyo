@@ -16,17 +16,6 @@ export function createWaiterRouter(service: WaiterService, tables: TableManageme
     if (!repository) throw new Error('Operational repository required');
     return repository;
   };
-  const staffPrincipal = (q: Request, branchId: string) => {
-    const rows = q.app.locals.identity?.current?.();
-    const user = rows?.users?.[0];
-    const allowed = rows?.roleAssignments?.some((assignment: any) =>
-      assignment.userId === user?.id &&
-      assignment.branchId === branchId &&
-      ['owner', 'waiter', 'kitchen', 'bar'].includes(assignment.role),
-    );
-    if (!user?.companyId || !allowed) throw new AppError('AUTH_FORBIDDEN', 403, 'Operational access required');
-    return user;
-  };
   r.get('/waiter/:branchId/dashboard', async (q, s) =>
     s.json(await execute(q, 'dashboard', () => service.dashboard(token(q), q.params.branchId))),
   );
@@ -116,26 +105,26 @@ export function createWaiterRouter(service: WaiterService, tables: TableManageme
   );
   r.get('/waiter/:branchId/calls', async (q, s) =>
     s.json(await execute(q, 'serviceCalls', async () => {
-      const user = staffPrincipal(q, q.params.branchId);
+      const user = service.staffPrincipal(token(q), q.params.branchId);
       return { calls: await operational(q).listCalls(user.companyId, q.params.branchId, typeof q.query.status === 'string' ? q.query.status : undefined) };
     })),
   );
   r.patch('/waiter/:branchId/calls/:id/resolve', async (q, s) =>
     s.json(await execute(q, 'resolveCall', async () => {
-      const user = staffPrincipal(q, q.params.branchId);
+      const user = service.staffPrincipal(token(q), q.params.branchId);
       return operational(q).resolveCall(user.companyId, q.params.branchId, q.params.id);
     })),
   );
   r.get('/waiter/:branchId/notifications', async (q, s) =>
     s.json(await execute(q, 'notifications', async () => {
-      const user = staffPrincipal(q, q.params.branchId);
+      const user = service.staffPrincipal(token(q), q.params.branchId, true);
       return { notifications: await operational(q).listNotifications(user.companyId, q.params.branchId, user.id) };
     })),
   );
   r.patch('/waiter/:branchId/notifications/:id/read', async (q, s) =>
     s.json(await execute(q, 'notificationRead', async () => {
-      const user = staffPrincipal(q, q.params.branchId);
-      return operational(q).markNotification(user.companyId, q.params.branchId, q.params.id);
+      const user = service.staffPrincipal(token(q), q.params.branchId, true);
+      return operational(q).markNotification(user.companyId, q.params.branchId, q.params.id, user.id);
     })),
   );
   r.post('/waiter/:branchId/tables/:id/bill', async (q, s) =>

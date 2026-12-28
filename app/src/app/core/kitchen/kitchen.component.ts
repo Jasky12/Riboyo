@@ -18,7 +18,8 @@ export class KitchenComponent{
  private http=inject(HttpClient); private auth=inject(AuthService); private router=inject(Router); readonly i=inject(I18nService);
  readonly station=signal<'kitchen'|'bar'>(inject(ActivatedRoute).snapshot.routeConfig?.path==='bar'?'bar':'kitchen'); readonly board=signal<Board|null>(null); readonly tab=signal<'pending'|'preparing'|'ready'>('pending'); readonly confirm=signal<Order|null>(null); readonly error=signal('');
  readonly l=computed(()=>labels[this.i.locale()]); readonly keys=['pending','preparing','ready'] as const;
- readonly filters=['all','hot','cold','dessert','bar'] as const;
+ readonly filters=computed(()=>(['all','hot','cold','dessert','bar'] as const).filter(f=>
+   this.auth.operatingBranches(f==='bar'?'bar':'kitchen').some(b=>b.id===this.branch)));
  readonly filter=signal<string>(this.station()==='bar'?'bar':'all');
  choose(key:string){
    if((key==='bar')!==(this.station()==='bar')){this.router.navigateByUrl(key==='bar'?'/bar':'/kitchen');return}
@@ -36,8 +37,8 @@ export class KitchenComponent{
  }
  ; readonly columns=computed(()=>({pending:this.orders().filter(o=>!o.lines.some(x=>x.prepStatus==='PREPARING'||x.prepStatus==='READY'||x.prepStatus==='SERVED')),preparing:this.orders().filter(o=>o.lines.some(x=>x.prepStatus==='PREPARING')),ready:this.orders().filter(o=>o.lines.every(x=>x.prepStatus==='READY'||x.prepStatus==='SERVED'))})); readonly visible=computed(()=>this.columns()[this.tab()]);
  private timer:ReturnType<typeof setInterval>; branch='';
- constructor(){this.branch=this.auth.profile()?.activeBranchId??this.auth.profile()?.branches[0]?.id??'';this.reload();this.timer=setInterval(()=>this.reload(),5000);inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));}
- reload(){if(!this.branch)return;this.http.get<Board>(`/api/station/${this.station()}/${this.branch}/dashboard`,{withCredentials:true}).subscribe({next:b=>{this.online.emit(true);this.error.set("");this.board.set(b)},error:()=>{this.online.emit(false);this.error.set(this.l().title+' ⚠')}});}
+ constructor(){this.branch=this.auth.operationBranch(this.station())?.id??'';this.reload();this.timer=setInterval(()=>this.reload(),5000);inject(DestroyRef).onDestroy(()=>clearInterval(this.timer));}
+ reload(){if(!this.branch)return;this.http.get<Board>(`/api/station/${this.station()}/${this.branch}/dashboard`,{withCredentials:true}).subscribe({next:b=>{this.online.emit(true);this.error.set("");this.board.set(b)},error:e=>{if(e.status===401||e.status===403){this.board.set(null);clearInterval(this.timer);this.router.navigateByUrl("/");}this.online.emit(false);this.error.set(this.l().title+' ⚠')}});}
  transition(o:Order,action:'start'|'ready'){if(action==='ready'){this.confirm.set(o);return;}this.send(o,action);}
  send(o:Order,action:'start'|'ready'){this.http.post(`/api/station/${this.station()}/${this.branch}/orders/${o.id}/transition`,{action},{withCredentials:true}).subscribe({next:()=>{this.confirm.set(null);this.reload()},error:()=>{this.confirm.set(null);this.error.set(this.l().title+' ⚠')}})}
  table(id:string){return id.replace('table_','Mesa ')}; age(date:string){return Math.max(0,Math.floor((Date.now()-Date.parse(date))/60000))}; lineText(x:Line){return `${x.quantity} × ${x.name}`}; switchStation(){this.station.set(this.station()==='kitchen'?'bar':'kitchen');this.reload()}

@@ -1,3 +1,4 @@
+import { operationalAccess } from '../domain/permissions.ts';
 import { identify, ledger, checkClose, account } from './accounts.ts';
 import { randomBytes } from "node:crypto";
 import { MenuManagementService } from "./menu-management.service.ts";
@@ -66,14 +67,7 @@ export class TableManagementService {
         (u) =>
           u.status === "active" &&
           u.companyId === company &&
-          this.store
-            .getRoleAssignmentsForUser(u.id)
-            .some(
-              (r) =>
-                r.role === "owner" ||
-                (r.branchId === branch &&
-                  ["branch_admin", "waiter"].includes(r.role)),
-            ),
+          operationalAccess(this.store.getRoleAssignmentsForUser(u.id), company, branch, "waiter"),
       )
       .map(({ id, displayName }) => ({ id, displayName }));
   }
