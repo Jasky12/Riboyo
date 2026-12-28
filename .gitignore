@@ -53,3 +53,4 @@ Thumbs.db
 # Tool output
 playwright-report/
 test-results/
+.e2e-playwright/
