@@ -15,8 +15,8 @@ for (const failure of ['none', 'ROLLBACK', 'DISCARD ALL']) {
         if (sql.includes('from riboyo_identity')) return { rows: [
           { uid: 'owner', cid: 'company', bid: 'branch', roles: ['owner'] },
         ] };
-        if (sql.includes('from branches')) return { rows: [{ id: 'branch', company_id: 'company' }] };
-        if (sql.includes('from role_assignments')) return { rows: [{ user_id: 'owner', role: 'owner' }] };
+        if (sql.includes('from branches')) return { rows: [{ id: 'branch', company_id: 'company', status: 'active' }] };
+        if (sql.includes('from role_assignments')) return { rows: [{ user_id: 'owner', company_id: 'company', role: 'owner' }] };
         return { rows: [] };
       },
       release(discard = false) { releases.push(discard); },

@@ -6,7 +6,13 @@ import { once } from 'node:events';
 test('M10 • two diners, private history, concurrent requests, payments and closure', async (t) => {
   process.env.NODE_ENV = 'development';
   process.env.RIBOYO_DEMO_DATA = '1';
-  const server = createApp({ testMemory: true }).listen(0, '127.0.0.1');
+  const {seedData} = await import('../src/fixtures/seed.js');
+  const assignments = seedData.roleAssignments;
+  const waiter = assignments.find(r=>r.id==='role_demo_waiter')!;
+  assignments.push({...waiter,id:'test_m10_kitchen',role:'kitchen'});
+  const app = createApp({testMemory:true});
+  assignments.pop();
+  const server = app.listen(0,'127.0.0.1');
   t.after(() => {
     server.close();
   });

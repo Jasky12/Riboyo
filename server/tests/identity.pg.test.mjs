@@ -100,6 +100,15 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   await api('/owner/menu?branchId=' + branch.id, undefined, staff.cookie);
   await api('/owner/menu?branchId=' + second.id, undefined, staff.cookie, 403);
   await api('/owner/menu/menus', { branchId: branch.id, name: 'Read only' }, staff.cookie, 403);
+  assert.equal(other.profile.activeBranchId,foreign.id);
+  for(const area of ['waiter','station/kitchen','station/bar']){
+    await api('/'+area+'/'+branch.id+'/dashboard', undefined, owner.cookie);
+    await api('/'+area+'/'+second.id+'/dashboard', undefined, owner.cookie);
+    await api('/'+area+'/'+foreign.id+'/dashboard', undefined, owner.cookie,403);
+    await api('/'+area+'/'+branch.id+'/dashboard', undefined, staff.cookie,403);
+  }
+  await api('/owner/branches',{name:'Denied',city:'Santiago'},staff.cookie,403);
+  await api('/owner/staff/'+staff.profile.user.id+'/assignments',{assignments},staff.cookie,403,'PATCH');
   const { sector } = await api(
     '/owner/tables/sectors',
     { name: 'Sala', branchId: branch.id },
@@ -317,9 +326,10 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   await api('/auth/recovery/confirm', { newPassword }, recovery.cookie, 400);
   assert.equal(await me(session.cookie), false);
   const fresh = await api('/auth/login', { ...credentials, password: newPassword });
+  const finalPassword = randomUUID();
   const changed = await api(
     '/auth/change-password',
-    { currentPassword: newPassword, newPassword: randomUUID() },
+    { currentPassword: newPassword, newPassword: finalPassword },
     fresh.cookie,
   );
   assert.equal(await me(fresh.cookie), false);
@@ -367,8 +377,8 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     'http://127.0.0.1:' + next.address().port + '/api',
     branch.id,
     {
-      email: invitation.email,
-      password: accept.password,
+      email: credentials.email,
+      password: finalPassword,
     },
     { qr: rotated.qrToken, table: table.id, product: product.id },
   );

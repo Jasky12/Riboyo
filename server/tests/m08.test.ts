@@ -36,6 +36,8 @@ test('M08 rejects cross company access, second waiter and unconfirmed kitchen ro
 });
 test('M09 mixed order, partial delivery and station isolation',()=>{
  const {store,service,user}=setup(), w=user('mixed@example.com'), b='branch_001', id='order_demo_007';
+ assert.throws(()=>service.stationDashboard(w.token,b,'kitchen'),{code:'AUTH_FORBIDDEN'});
+ for(const role of ['kitchen','bar'] as const) store.createRoleAssignment({userId:w.id,companyId:'company_001',branchId:b,role,actions:['read']});
  store.updateOrder(id,{waiterId:w.id});
  const step=(s:'kitchen'|'bar',a:'start'|'ready')=>service.stationTransition(w.token,b,id,s,a);
  assert.throws(()=>step('bar','ready'));
