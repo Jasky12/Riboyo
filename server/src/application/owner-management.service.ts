@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AuthService } from './auth.service.ts';
+import { AuthService, type AuthContext } from './auth.service.ts';
 import { AppError } from '../domain/errors.ts';
 import { PORTAL_ACTIONS, type AuthProfile, type PortalAction, type PublicUser } from '../domain/auth-models.ts';
 import { defaultPortalActions, portalActionsForAssignment } from '../domain/permissions.ts';
@@ -55,7 +55,9 @@ export class OwnerManagementService {
     if (selectedBranchId && !branches.some((branch) => branch.id === selectedBranchId)) this.notFound();
     const staff = this.staffForCompany(companyId)
       .map((item) => ({ ...item, assignments: item.assignments.filter((assignment) => visibleBranchIds.has(assignment.branchId)) }))
-      .filter((item) => item.assignments.length > 0 && (!selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId)));
+      .filter(item => selectedBranchId
+        ? item.assignments.some(assignment => assignment.branchId === selectedBranchId)
+        : context.roleCodes.includes('owner') || item.assignments.length > 0);
     const invitations = this.pendingInvitations(companyId)
       .map((item) => ({ ...item, assignments: item.assignments.filter((assignment) => visibleBranchIds.has(assignment.branchId)) }))
       .filter((item) => item.assignments.length > 0 && (!selectedBranchId || item.assignments.some((assignment) => assignment.branchId === selectedBranchId)));
@@ -135,7 +137,7 @@ export class OwnerManagementService {
   }
 
   createInvitation(sessionToken: string | undefined, input: unknown): InvitationCreated {
-    const context = this.ownerContext(sessionToken);
+    const context = this.staffManagementContext(sessionToken, 'create');
     if (!allowsSimulation()) throw new AppError('INVITATION_EMAIL_UNAVAILABLE', 503, 'Invitation email delivery is not configured');
     assertRecord(input);
     this.assertAllowed(input, new Set(['email', 'assignments']));
@@ -143,6 +145,7 @@ export class OwnerManagementService {
     if (!isEmail(email)) throw new AppError('INVALID_FIELD', 400, 'email must be valid', { field: 'email' });
     const assignments = this.readAssignments(input['assignments'], context.user.companyId as string);
     if (!assignments.length) throw new AppError('INVALID_FIELD', 400, 'At least one branch role is required', { field: 'assignments' });
+    this.assertDelegatedAssignments(context, assignments, 'create');
     const companyId = context.user.companyId as string;
     if (this.store.getUserByEmail(email) || this.store.listInvitationsForCompany(companyId).some((item) => item.email === email && !item.acceptedAt && !item.revokedAt && Date.parse(item.expiresAt) > Date.now())) {
       throw new AppError('INVITATION_UNAVAILABLE', 409, 'An account or active invitation already exists');
@@ -158,10 +161,11 @@ export class OwnerManagementService {
   }
 
   revokeInvitation(sessionToken: string | undefined, invitationId: string): void {
-    const context = this.ownerContext(sessionToken);
+    const context = this.staffManagementContext(sessionToken, 'update');
     const companyId = context.user.companyId as string;
     const invitation = this.store.getInvitation(invitationId);
     if (!invitation || invitation.companyId !== companyId || invitation.acceptedAt || invitation.revokedAt) this.notFound();
+    this.assertManagedBranches(context, invitation.assignments.map((assignment) => assignment.branchId), 'update');
     this.store.updateInvitation(invitation.id, { revokedAt: new Date().toISOString() });
     this.audit(context.user.id, companyId, 'staff.access_updated');
   }
@@ -187,15 +191,28 @@ export class OwnerManagementService {
   }
 
   setStaffAssignments(sessionToken: string | undefined, targetUserId: string, input: unknown): OwnerStaffSummary {
-    const context = this.ownerContext(sessionToken);
+    const context = this.staffManagementContext(sessionToken, 'update');
     const companyId = context.user.companyId as string;
-    if (targetUserId === context.user.id) throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'An owner cannot change their own access');
+    if (targetUserId === context.user.id) {
+      throw new AppError(context.roleCodes.includes('owner') ? 'PRIVILEGE_ESCALATION_DENIED' : 'AUTH_FORBIDDEN', 403, 'An account cannot change its own access');
+    }
     const target = this.store.getUserById(targetUserId);
-    if (!target || target.companyId !== companyId || this.store.getRoleAssignmentsForUser(targetUserId).some((item) => item.role === 'owner' || item.role === 'super_admin')) this.notFound();
+    const targetAssignments = this.store.getRoleAssignmentsForUser(targetUserId);
+    if (!target || target.companyId !== companyId || targetAssignments.some((item) => item.role === 'owner' || item.role === 'super_admin')) this.notFound();
+    if (!context.roleCodes.includes('owner') && targetAssignments.some((item) => item.role === 'branch_admin')) {
+      throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'Branch managers cannot modify another branch manager');
+    }
     assertRecord(input);
     this.assertAllowed(input, new Set(['assignments']));
     const assignments = this.readAssignments(input['assignments'], companyId);
-    const existing = this.store.getRoleAssignmentsForUser(targetUserId).filter((item) => item.companyId === companyId);
+    this.assertDelegatedAssignments(context, assignments, 'update');
+    // Disabled branches retain their grants until reactivation.
+    const managedBranches = context.roleCodes.includes('owner')
+      ? new Set(this.store.getBranchesForCompany(companyId).map((branch) => branch.id))
+      : new Set(this.auth.branchesForContext(context).filter((branch) => this.auth.canPerformBranchAction(context, branch.id, 'update')).map((branch) => branch.id));
+    const existing = targetAssignments.filter((item) =>
+      item.companyId === companyId && item.branchId && managedBranches.has(item.branchId) && this.store.getBranch(item.branchId)?.status === 'active');
+    this.assertManagedBranches(context, assignments.map((assignment) => assignment.branchId), 'update');
     for (const assignment of existing) this.store.deleteRoleAssignment(assignment.id);
     for (const assignment of assignments) this.store.createRoleAssignment({ userId: targetUserId, companyId, branchId: assignment.branchId, role: assignment.role, actions: assignment.actions });
     this.audit(context.user.id, companyId, 'staff.access_updated');
@@ -203,11 +220,16 @@ export class OwnerManagementService {
   }
 
   setStaffStatus(sessionToken: string | undefined, targetUserId: string, status: unknown): PublicUser {
-    const context = this.ownerContext(sessionToken);
+    const context = this.staffManagementContext(sessionToken, 'update');
     const companyId = context.user.companyId as string;
     if (targetUserId === context.user.id || (status !== 'active' && status !== 'disabled')) throw new AppError('INVALID_FIELD', 400, 'Unsupported employee status');
     const target = this.store.getUserById(targetUserId);
-    if (!target || target.companyId !== companyId || this.store.getRoleAssignmentsForUser(targetUserId).some((item) => item.role === 'owner' || item.role === 'super_admin')) this.notFound();
+    const targetAssignments = this.store.getRoleAssignmentsForUser(targetUserId);
+    if (!target || target.companyId !== companyId || targetAssignments.some((item) => item.role === 'owner' || item.role === 'super_admin')) this.notFound();
+    if (!context.roleCodes.includes('owner') && (targetAssignments.some((item) => item.role === 'branch_admin') ||
+      !targetAssignments.some((item) => item.branchId && this.auth.canPerformBranchAction(context, item.branchId, 'update')))) {
+      throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'The employee is outside the delegated branches');
+    }
     const updated = this.store.updateUser(target.id, { status });
     if (status === 'disabled') {
       this.store.bumpUserSessionVersion(target.id);
@@ -224,6 +246,32 @@ export class OwnerManagementService {
     }
     if (!context.permissions.includes('company:read')) throw new AppError('AUTH_FORBIDDEN', 403, 'Owner access is required');
     return context;
+  }
+
+  private staffManagementContext(sessionToken: string | undefined, action: Extract<PortalAction, 'create' | 'update'>) {
+    const context = this.portalContext(sessionToken);
+    if (context.roleCodes.includes('owner')) return context;
+    const branchAdminAssignments = context.roles.filter((assignment) => assignment.role === 'branch_admin' && assignment.branchId);
+    if (!branchAdminAssignments.length) throw new AppError('AUTH_FORBIDDEN', 403, 'Branch manager access is required');
+    if (!branchAdminAssignments.some((assignment) => this.auth.canPerformBranchAction(context, assignment.branchId as string, action))) {
+      throw new AppError('AUTH_FORBIDDEN', 403, `The account is not authorized to ${action} staff`);
+    }
+    return context;
+  }
+
+  private assertManagedBranches(context: AuthContext, branchIds: string[], action: Extract<PortalAction, 'create' | 'update'>): void {
+    if (context.roleCodes.includes('owner')) return;
+    for (const branchId of branchIds) {
+      this.auth.requireBranchAction(context, branchId, action);
+    }
+  }
+
+  private assertDelegatedAssignments(context: AuthContext, assignments: Array<{ branchId: string; role: AssignableRole; actions: PortalAction[] }>, action: Extract<PortalAction, 'create' | 'update'>): void {
+    this.assertManagedBranches(context, assignments.map((assignment) => assignment.branchId), action);
+    if (context.roleCodes.includes('owner')) return;
+    if (assignments.some((assignment) => assignment.role === 'branch_admin' || assignment.actions.some((action) => action !== 'read'))) {
+      throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'Branch managers may assign operational roles with read access only');
+    }
   }
 
   private portalContext(sessionToken: string | undefined) {
