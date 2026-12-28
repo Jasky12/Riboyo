@@ -129,10 +129,11 @@ async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRow
     ) as unknown as IdentityRows[K];
   }
   if (p.cid || admin) {
-    await read('companies', 'select * from companies order by created_at');
+    await read('companies', 'select * from companies where $1::boolean or id=$2 order by created_at', [admin,p.cid]);
     await read(
       'branches',
-      'select id,company_id,name,slug,city,address,capacity,status,currency_code,time_zone,payment_methods,stations from branches order by created_at,id',
+      'select id,company_id,name,slug,city,address,capacity,status,currency_code,time_zone,payment_methods,stations from branches where $1::boolean or company_id=$2 order by created_at,id',
+      [admin,p.cid],
     );
   }
   if (a.guest) {
@@ -148,13 +149,13 @@ async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRow
     await read(
       'users',
       `select id,email,display_name,company_id,status,locale,email_verified_at,session_version,created_at,
-  case when id=$1 and $2 then password_hash else '' end as password_hash from users where id=$1 or $3`,
-      [p.uid, ['login', 'changePassword'].includes(op), directory],
+  case when id=$1 and $2 then password_hash else '' end as password_hash from users where id=$1 or ($3 and ($4 or company_id=$5))`,
+      [p.uid, ['login', 'changePassword'].includes(op), directory, admin, p.cid],
     );
     await read(
       'roleAssignments',
-      'select * from role_assignments where user_id=$1 or $2 order by created_at,id',
-      [p.uid, directory],
+      'select * from role_assignments where user_id=$1 or ($2 and ($3 or company_id=$4)) order by created_at,id',
+      [p.uid, directory, admin, p.cid],
     );
     if (a.session)
       await read(
@@ -171,7 +172,8 @@ async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRow
     if (['dashboard', 'adminOverview'].includes(op) && (admin || p.roles.includes('owner')))
       await read(
         'auditEvents',
-        'select * from (select * from audit_events order by created_at desc limit 10) e order by created_at',
+        'select * from (select * from audit_events where $1::boolean or company_id=$2 order by created_at desc limit 10) e order by created_at',
+        [admin,p.cid],
       );
   }
   if (op === 'acceptInvitation')
@@ -179,7 +181,8 @@ async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRow
   else if (['createInvitation', 'revokeInvitation', 'dashboard'].includes(op))
     await read(
       'invitations',
-      'select * from invitations where accepted_at is null and revoked_at is null and expires_at>now()',
+      'select * from invitations where company_id=$1 and accepted_at is null and revoked_at is null and expires_at>now()',
+      [p.cid],
     );
   return rows;
 }
@@ -276,6 +279,10 @@ export class PostgresIdentity {
         if (!a.guest) throw new AppError('RESOURCE_NOT_FOUND', 404, 'Unavailable');
       }
       const p = await resolve(c, a);
+      if (p.uid && ['adminOverview','listAdminCompanies','setCompanyStatus'].includes(a.operation)
+          && (p.cid || !p.roles.includes('super_admin'))) {
+        throw new AppError('AUTH_FORBIDDEN', 403, 'Super Admin access is required');
+      }
       if (p.uid && !p.cid && ['login', 'changePassword'].includes(a.operation)) {
         const issuer = process.env['RIBOYO_ADMIN_ISSUER'];
         if (!issuer)
@@ -305,14 +312,16 @@ export class PostgresIdentity {
           const branch = rows.branches.find((b) => b.id === requested && b.companyId === p.cid);
           if (
             !branch ||
-            branch.status === 'inactive' ||
+            branch.status !== 'active' ||
             (!a.guest &&
               !rows.roleAssignments.some(
                 (r) => r.userId === p.uid && (r.role === 'owner' || r.branchId === branch.id),
               ))
           )
             throw new AppError('AUTH_FORBIDDEN', 403, 'Branch access denied');
-          await context(c, p, proof, branch.id);
+          const roles = rows.roleAssignments.filter(r => r.userId === p.uid && r.companyId === p.cid &&
+            (r.role === 'owner' || r.branchId === branch.id)).map(r => r.role);
+          await context(c, { ...p, roles: a.guest ? [] : roles }, proof, branch.id);
           result = await this.operational.run(c, invoke);
         } else result = await invoke();
       } catch (e) {

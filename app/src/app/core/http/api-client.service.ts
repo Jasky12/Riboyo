@@ -97,6 +97,7 @@ export interface AuthProfile {
   branches: DemoBranch[];
   activeBranchId: string | null;
   branchPermissions: Record<string, PortalAction[]>;
+  operations?: Record<string, ('waiter' | 'kitchen' | 'bar')[]>;
 }
 
 export interface AuthEnvelope {

@@ -36,9 +36,9 @@ const ROLE_PERMISSIONS: Record<RoleCode, readonly PermissionCode[]> = {
     'users:read',
     'menu:read',
   ],
-  waiter: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read'],
-  kitchen: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read'],
-  bar: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read'],
+  waiter: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read', 'branch:switch'],
+  kitchen: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read', 'branch:switch'],
+  bar: ['profile:read', 'profile:update', 'session:logout', 'session:change_password', 'branch:read', 'branch:switch'],
 };
 
 export function permissionsForRoles(roles: readonly RoleCode[]): PermissionCode[] {
@@ -64,8 +64,21 @@ export function isRoleCode(value: unknown): value is RoleCode {
 }
 
 export function defaultPortalActions(role: RoleCode): PortalAction[] {
-  if (role === 'owner' || role === 'super_admin' || role === 'branch_admin') return [...PORTAL_ACTIONS];
+  if (role === 'owner') return [...PORTAL_ACTIONS];
+  if (role === 'super_admin') return [];
   return ['read'];
+}
+
+export type Operation = 'waiter' | 'kitchen' | 'bar';
+
+export function operationalAccess(
+  roles: readonly RoleAssignment[], companyId: string, branchId: string, operation: Operation,
+): boolean {
+  if (!companyId || !branchId || roles.some(r => r.role === 'super_admin')) return false;
+  return roles.some(r => r.companyId === companyId && (
+    (r.role === 'owner' && !r.branchId) ||
+    (r.branchId === branchId && r.role === operation && portalActionsForAssignment(r).includes('read'))
+  ));
 }
 
 export function portalActionsForAssignment(assignment: Pick<RoleAssignment, 'role' | 'actions'>): PortalAction[] {

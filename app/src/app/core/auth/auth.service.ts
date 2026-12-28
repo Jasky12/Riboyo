@@ -35,8 +35,18 @@ export class AuthService {
   return '/private';
 }
 
-  load(): Observable<AuthProfile | null> {
-    if (this.ready) return of(this.profile());
+  operatingBranches(area: 'waiter'|'kitchen'|'bar') {
+    const p=this.profile();
+    return p?.branches.filter(b=>p.operations?.[b.id]?.includes(area)) ?? [];
+  }
+
+  operationBranch(area: 'waiter'|'kitchen'|'bar') {
+    const allowed=this.operatingBranches(area);
+    return allowed.find(b=>b.id===this.profile()?.activeBranchId) ?? (allowed.length===1?allowed[0]:undefined);
+  }
+
+  load(refresh=false): Observable<AuthProfile | null> {
+    if (this.ready && !refresh) return of(this.profile());
     if (this.inFlight) return this.inFlight;
     this.loading.set(true);
     this.inFlight = this.api.authMe().pipe(

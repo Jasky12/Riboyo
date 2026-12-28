@@ -14,7 +14,7 @@ import {
   type RoleCode,
   type StoredUser,
 } from '../domain/auth-models.ts';
-import { isBranchScopedRole, isRoleCode, permissionsForRoles, portalActionsForAssignment } from '../domain/permissions.ts';
+import { operationalAccess, type Operation, isBranchScopedRole, isRoleCode, permissionsForRoles, portalActionsForAssignment } from '../domain/permissions.ts';
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import type { Branch, Company } from '../domain/models.ts';
 import { hashPassword, validatePassword, verifyPassword } from '../security/password.ts';
@@ -347,6 +347,11 @@ export class AuthService {
     const roleCodes = roles.map((item) => item.role);
     const permissions = permissionsForRoles(roleCodes);
     const branchPermissions = this.branchPermissionsForRoles(roleCodes, roles);
+    const sole = this.store.persistent ? this.defaultBranchForUser(user) : null;
+    if (sole && session.activeBranchId !== sole) {
+      const updated = this.store.updateSession(session.id, {activeBranchId: sole, lastSeenAt: new Date().toISOString()});
+      return { user, session: updated, roles, roleCodes, permissions, branchPermissions };
+    }
     if (session.activeBranchId && !this.canAccessBranch({ user, session, roles, roleCodes, permissions, branchPermissions }, session.activeBranchId)) {
       const updatedSession = this.store.updateSession(session.id, { activeBranchId: null, lastSeenAt: new Date().toISOString() });
       return { user, session: updatedSession, roles, roleCodes, permissions, branchPermissions };
@@ -369,6 +374,9 @@ export class AuthService {
       branches,
       activeBranchId: context.session.activeBranchId,
       branchPermissions: context.branchPermissions,
+      operations: Object.fromEntries(branches.map(branch => [
+        branch.id, (['waiter','kitchen','bar'] as const).filter(op=>this.canOperate(context,branch.id,op)),
+      ])),
     };
   }
 
@@ -381,6 +389,12 @@ export class AuthService {
   }
 
   /** Returns whether a caller can perform an action on the requested branch. */
+  canOperate(context: AuthContext, branchId: string, operation: Operation): boolean {
+    return this.canAccessBranch(context, branchId) && operationalAccess(
+      context.roles, context.user.companyId!, branchId, operation,
+    );
+  }
+
   canPerformBranchAction(context: AuthContext, branchId: string, action: PortalAction): boolean {
     if (context.roleCodes.includes('super_admin') || context.roleCodes.includes('owner')) return this.canAccessBranch(context, branchId);
     return this.canAccessBranch(context, branchId) && Boolean(context.branchPermissions[branchId]?.includes(action));
@@ -394,7 +408,7 @@ export class AuthService {
 
   private canAccessBranch(context: AuthContext, branchId: string): boolean {
     const branch = this.store.getBranch(branchId);
-    if (!branch || branch.status === 'inactive') return false;
+    if (!branch || branch.status !== 'active') return false;
     if (context.roleCodes.includes('super_admin')) return false;
     if (!context.user.companyId || branch.companyId !== context.user.companyId) return false;
     if (context.roleCodes.includes('owner')) return true;
@@ -456,6 +470,7 @@ export class AuthService {
     const output: Record<string, PortalAction[]> = {};
     for (const assignment of roles) {
       if (!assignment.branchId) continue;
+      if (assignment.role !== 'branch_admin') continue;
       const actions = portalActionsForAssignment(assignment);
       output[assignment.branchId] = [...new Set([...(output[assignment.branchId] ?? []), ...actions])];
     }

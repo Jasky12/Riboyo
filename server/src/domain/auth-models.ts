@@ -89,4 +89,5 @@ export interface AuthProfile {
   activeBranchId: string | null;
   /** Effective branch-scoped actions for the shared Owner/branch-admin portal. */
   branchPermissions: Record<string, PortalAction[]>;
+  operations: Record<string, ('waiter' | 'kitchen' | 'bar')[]>;
 }
