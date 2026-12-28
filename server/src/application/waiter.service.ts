@@ -1,6 +1,6 @@
 import {account,transact} from './accounts.ts';
 import { AuthService } from './auth.service.ts';
-import { MemoryStore } from '../store/memory-store.ts';
+import type { OperationalRepository } from '../repositories/operational.repository.ts';
 import { AppError } from '../domain/errors.ts';
 import type { DiningOrder, DiningTable, PreparationStatus } from '../domain/models.ts';
 import { TableManagementService } from './table-management.service.ts';
@@ -9,8 +9,8 @@ const bad=(message='Invalid order')=>new AppError('INVALID_FIELD',400,message);
 const denied=()=>new AppError('AUTH_FORBIDDEN',403,'Denied');
 const conflict=()=>new AppError('CONFLICT',409,'Order or table changed');
 export class WaiterService {
-  private auth:AuthService;private store:MemoryStore;
-  constructor(auth:AuthService,store:MemoryStore){this.auth=auth;this.store=store;}
+  private auth:AuthService;private store:OperationalRepository;
+  constructor(auth:AuthService,store:OperationalRepository){this.auth=auth;this.store=store;}
   private context(token:string|undefined, branchId:string){
     const c=this.auth.requireContext(token);
     const branch=this.store.getBranch(branchId);
@@ -36,7 +36,13 @@ export class WaiterService {
     if(typeof data.tableId!=='string'||!Array.isArray(data.lines)||data.lines.length<1||data.lines.length>30)throw bad();
     const t=this.table(branchId,data.tableId),visit=this.visit(t);
     if(source==='guest'&&(!qr||t.qrToken!==qr||!guestSession))throw denied();
-    const lines=data.lines.map(raw=>{
+    const lines=this.priceLines(t,data.lines);
+    const note=typeof data.note==='string'?data.note.trim().slice(0,300):'';
+    return this.store.createOrder({companyId:t.companyId,branchId,tableId:t.id,visitId:visit.id,status:'PENDING_CONFIRMATION',source,waiterId,dinerId,dinerName,note,lines,total:lines.reduce((s,l)=>s+l.subtotal,0)});
+  }
+  private priceLines(t:DiningTable, items:unknown[]){
+    const branchId=t.branchId;
+    return items.map(raw=>{
       if(!raw||typeof raw!=='object')throw bad();
       const line=raw as {productId?:unknown;quantity?:unknown;optionIds?:unknown};
       const p=typeof line.productId==='string'?this.store.listProductsForBranch(t.companyId,branchId).find(p=>p.id===line.productId):undefined;
@@ -44,15 +50,26 @@ export class WaiterService {
       const localDay=new Intl.DateTimeFormat('en-US',{timeZone:this.store.getBranch(branchId)?.timeZone??'UTC',weekday:'short'}).format(new Date());
       const weekday=({Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7} as Record<string,number>)[localDay];
       if(!p||!menuPublished||!p.available||!p.published||(p.availableDays?.length&&!p.availableDays.includes(weekday))||!Number.isInteger(line.quantity)||Number(line.quantity)<1||Number(line.quantity)>99||!Array.isArray(line.optionIds))throw bad();
+      if(!this.store.listCategoriesForBranch(t.companyId,branchId).some(c=>c.id===p.categoryId&&c.visible))throw bad();
       const ids=line.optionIds as unknown[];if(ids.some(x=>typeof x!=='string')||new Set(ids).size!==ids.length)throw bad();
       const extras=p.modifiers.flatMap(g=>{const chosen=g.options.filter(o=>ids.includes(o.id));if(chosen.length<g.min||chosen.length>g.max)throw bad();return chosen;});
       if(extras.length!==ids.length)throw bad();
       const quantity=Number(line.quantity),unitPrice=p.price+extras.reduce((s,e)=>s+e.price,0);
       return {productId:p.id,name:p.name,imageUrl:p.imageUrl,quantity,unitPrice,extras:extras.map(({id,name,price})=>({id,name,price})),subtotal:quantity*unitPrice,station:p.station};
     });
-    const note=typeof data.note==='string'?data.note.trim().slice(0,300):'';
-    const order=this.store.createOrder({companyId:t.companyId,branchId,tableId:t.id,visitId:visit.id,status:'PENDING_CONFIRMATION',source,waiterId,dinerId,dinerName,note,lines,total:lines.reduce((s,l)=>s+l.subtotal,0)});
-    return order;
+  }
+  async cartContext(qr:string,session:string|undefined,tables:TableManagementService,input?:unknown){
+    const {t,id}=await this.diner(qr,session,tables);
+    const visit=this.visit(t);
+    const scope={companyId:t.companyId,branchId:t.branchId,visitId:visit.id,dinerId:id};
+    if(input===undefined)return {scope};
+    const draft=input as {lines?:unknown;note?:unknown;version?:unknown;dinerId?:unknown};
+    if(!Array.isArray(draft?.lines)||draft.lines.length>30||typeof draft.note!=='string'||draft.note.length>300||
+      typeof draft.version!=='string'||draft.dinerId!==id)throw bad();
+    const lines=this.priceLines(t,draft.lines).map(l=>({
+      productId:l.productId,quantity:l.quantity,optionIds:l.extras.map(e=>e.id).sort()
+    }));
+    return {scope,change:{lines,note:draft.note,version:draft.version}};
   }
   decide(token:string|undefined,branchId:string,id:string,decision:'approve'|'reject'){
     const c=this.context(token,branchId),o=this.store.getOrder(id);
@@ -123,21 +140,21 @@ export class WaiterService {
     if(t.companyId!==c.user.companyId||t.assignedUserId&&t.assignedUserId!==c.user.id)throw denied();
     return transact(this.store,t,input,c.user.id,true);
   }
-  private diner(qr:string,session:string|undefined,tables:TableManagementService){
-    const g=tables.guest(qr,session),t=this.store.findTableByQr(qr);
+  private async diner(qr:string,session:string|undefined,tables:TableManagementService){
+    const g=await tables.guestPersistent(qr,session),t=this.store.findTableByQr(qr);
     if(!session||!g.until||!('dinerId' in g)||!g.dinerId||!t)throw denied();
     return {t,id:g.dinerId,name:g.name};
   }
-  guestBill(qr:string,session:string|undefined,tables:TableManagementService,input?:unknown){
-    const {t,id}=this.diner(qr,session,tables);
+  async guestBill(qr:string,session:string|undefined,tables:TableManagementService,input?:unknown){
+    const {t,id}=await this.diner(qr,session,tables);
     return input===undefined?account(this.store,t):transact(this.store,t,input,id,false);
   }
-  guestOrders(qr:string,session:string|undefined,tables:TableManagementService){
-    const {t,id}=this.diner(qr,session,tables);
+  async guestOrders(qr:string,session:string|undefined,tables:TableManagementService){
+    const {t,id}=await this.diner(qr,session,tables);
     return this.store.listOrders(t.companyId,t.branchId).filter(o=>o.tableId===t.id&&o.visitId===t.activeVisitId&&o.dinerId===id);
   }
-  createGuest(qr:string,session:string|undefined,input:unknown,tables:TableManagementService){
-    const {t,id,name}=this.diner(qr,session,tables);
+  async createGuest(qr:string,session:string|undefined,input:unknown,tables:TableManagementService){
+    const {t,id,name}=await this.diner(qr,session,tables);
     return this.create(undefined,t.branchId,{...(input as object),tableId:t.id},'guest',qr,session,id,name);
   }
 }

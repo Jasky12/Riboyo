@@ -10,11 +10,17 @@ function clone<T>(value: T): T {
 }
 
 export class MemoryStore extends IdentityRepository {
-  readonly accounts=new Map<string,import('../application/accounts.ts').Ledger>();
+  private readonly baseAccounts=new Map<string,import('../application/accounts.ts').Ledger>();
+  private readonly accountTransactions = new AsyncLocalStorage<Map<string,import('../application/accounts.ts').Ledger>>();
+  get accounts() { return this.accountTransactions.getStore() ?? this.baseAccounts; }
   private readonly base: Omit<SeedData,keyof IdentityRows>;
   readonly transaction = new AsyncLocalStorage<Omit<SeedData,keyof IdentityRows>>();
   private get data() { return this.transaction.getStore() ?? this.base; }
   get runtime() { return this.base; }
+  hasOperationalContext() { return this.transaction.getStore() !== undefined; }
+  runOperationalTransaction<T>(data: any, accounts: Map<string,import('../application/accounts.ts').Ledger>, work: () => T | Promise<T>) {
+    return this.transaction.run(data, () => this.accountTransactions.run(accounts, work));
+  }
   private nextProbeNumber = 1;
 
   constructor(initialData: SeedData = testSeedData as SeedData, current?: () => IdentityRows) {

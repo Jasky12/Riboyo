@@ -14,6 +14,7 @@ import { createOwnerRouter } from './owner-routes.ts';
 import { createMenuRouter } from './menu-routes.ts';
 import { requestOriginGuard } from './auth-middleware.ts';
 import { InMemoryDemoRepository } from '../repositories/in-memory-demo.repository.ts';
+import { PostgresDemoRepository } from '../repositories/postgres-demo.repository.ts';
 import { MemoryStore } from '../store/memory-store.ts';
 import { allowsSimulation } from '../security/environment.ts';
 import { hashPassword, validatePassword } from '../security/password.ts';
@@ -34,15 +35,18 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
     (!pg && demoEnabled ? seedData : testSeedData) as import('../domain/models.ts').SeedData,
   );
   const store = new MemoryStore(seed, pg?.current);
-  const repository = new InMemoryDemoRepository(store);
+  const operationalRepository = pg ? new PostgresOperationalRepository(store) : undefined;
+  const operationalStore = operationalRepository ? operationalRepository.serviceFacade() : store;
+  const repository = pg ? new PostgresDemoRepository(operationalStore) : new InMemoryDemoRepository(store);
   const service = new DemoService(repository);
   const identity = pg ? new IdentityRepository(pg.current, true) : store;
   const authService = new AuthService(identity);
   const ownerService = new OwnerManagementService(authService, identity);
-  const menuService = new MenuManagementService(authService, store);
-  const tableService = new TableManagementService(authService, store);
-  if (pg) pg.operational = new PostgresOperationalRepository(store);
-  const waiterService = new WaiterService(authService, store);
+  const menuService = new MenuManagementService(authService, operationalStore);
+  const tableService = new TableManagementService(authService, operationalStore);
+  if (pg) pg.operational = operationalRepository;
+  if (pg) tableService.setSessionResolver((qr, session) => pg.operational!.resolveGuest(qr, session));
+  const waiterService = new WaiterService(authService, operationalStore);
   if (!pg && allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
@@ -65,6 +69,7 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   app.locals.testMemory = options.testMemory === true;
   app.locals.identity = pg;
   app.locals.pool = database?.pool;
+  app.locals.operational = pg?.operational;
   if (database) {
     database.pool.on('error', () => console.error('PostgreSQL connection lost'));
     const prune = setInterval(
@@ -82,6 +87,9 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   }
 
   app.disable('x-powered-by');
+  const productJson = express.json({ limit: '3mb' });
+  app.post('/api/owner/menu/products', productJson);
+  app.patch('/api/owner/menu/products/:productId', productJson);
   app.use(express.json({ limit: '16kb' }));
   app.use(requestOriginGuard);
   app.use('/api', createApiRouter(service, authService));

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createDatabase } from './client.ts';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const versions = ['0000_initial', '0001_tenant_rls', '0002_identity', '0003_identity_guards', '0004_catalog_persistence'];
+const versions = ['0000_initial', '0001_tenant_rls', '0002_identity', '0003_identity_guards', '0004_catalog_persistence', '0005_branch_revocation', '0006_operational_persistence', '0007_cart_drafts'];
 const { pool } = createDatabase();
 try {
   const client = await pool.connect();
@@ -28,7 +28,9 @@ try {
     const issuer = process.env['RIBOYO_ADMIN_ISSUER'];
     if (issuer) {
       if (issuer.length < 32) throw new Error('RIBOYO_ADMIN_ISSUER requires at least 32 characters');
-      await client.query("INSERT INTO identity_bootstrap(issuer_digest) VALUES (digest($1::text,'sha256')) ON CONFLICT DO NOTHING", [issuer]);
+      const { rows: [rights] } = await client.query("select has_table_privilege(current_user,'identity_bootstrap','INSERT') AS writable");
+      if (rights.writable)
+        await client.query("INSERT INTO identity_bootstrap(issuer_digest) VALUES (digest($1::text,'sha256')) ON CONFLICT DO NOTHING", [issuer]);
     }
     await client.query('COMMIT');
     console.log('Migrations up to date');

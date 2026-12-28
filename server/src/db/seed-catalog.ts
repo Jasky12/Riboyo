@@ -35,7 +35,7 @@ try {
   const data: Operational = JSON.parse(
     JSON.stringify(fixtures, (_, v) => (typeof v === 'string' && Object.hasOwn(links, v) ? links[v] : v)),
   );
-  await persist(c, { menus: [], categories: [], products: [], sectors: [], tables: [], visits: [] }, data);
+  await persist(c, { menus: [], categories: [], products: [], sectors: [], tables: [], visits: [], orders: [] }, data);
   await c.query('commit');
   console.log('Imported', data.products.length, 'products and', data.tables.length, 'tables');
 } catch (error) {

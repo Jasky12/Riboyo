@@ -8,7 +8,7 @@ import type {
   DiningTable,
   DiningVisit,
 } from "../domain/models.ts";
-import { MemoryStore } from "../store/memory-store.ts";
+import type { OperationalRepository } from "../repositories/operational.repository.ts";
 import { assertRecord, requiredText } from "../domain/validation.ts";
 
 type Session = string | undefined;
@@ -19,14 +19,18 @@ const key = (s: string) =>
   s.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 export class TableManagementService {
   private auth: AuthService;
-  private store: MemoryStore;
+  private store: OperationalRepository;
   private guests = new Map<
     string,
     { qr: string; visit: string; until: number; dinerId?:string }
   >();
-  constructor(auth: AuthService, store: MemoryStore) {
+  private sessionResolver?: (qr: string, session: string) => Promise<{ diner_id: string; visit_id: string; expires_at: string } | null>;
+  constructor(auth: AuthService, store: OperationalRepository) {
     this.auth = auth;
     this.store = store;
+  }
+  setSessionResolver(resolver: (qr: string, session: string) => Promise<{ diner_id: string; visit_id: string; expires_at: string } | null>) {
+    this.sessionResolver = resolver;
   }
   private scope(
     token: Session,
@@ -306,8 +310,8 @@ export class TableManagementService {
     });
     this.sync(t);
   }
-  publicMenu(qr: string, now = new Date()) {
-    const info = this.guest(qr);
+  async publicMenu(qr: string, now = new Date()) {
+    const info = await this.guestPersistent(qr);
     const table = this.store.findTableByQr(qr)!;
     const {companyId,branchId} = table;
     const menus = this.store.listMenusForBranch(companyId,branchId);
@@ -328,6 +332,28 @@ export class TableManagementService {
   guest(qr: string, session?: string, join = false,name?:unknown) {
     const raw = this.store.findTableByQr(qr);
     if (!raw) throw missing();
+    const company = this.store.getCompany(raw.companyId), branch = this.store.getBranch(raw.branchId);
+    if (company?.status !== 'active' || branch?.status !== 'active' || branch.companyId !== company.id) throw missing();
+    const t = this.sync(raw), now = Date.now();
+    for (const [k, v] of this.guests) if (v.until <= now) this.guests.delete(k);
+    const g = session ? this.guests.get(session) : undefined;
+    const info = { company: company.name, branch: branch.name, table: t.name };
+    if (g && g.qr === qr && g.visit === t.activeVisitId) {
+      if (join && name !== undefined && !g.dinerId) g.dinerId = identify(this.store, g.visit, name);
+      return { ...info, until: g.until, session, dinerId: g.dinerId, name: g.dinerId ? ledger(this.store, g.visit).names.get(g.dinerId) : undefined };
+    }
+    if (!join) return { ...info, until: null, session: undefined };
+    if (!t.activeVisitId) throw conflict();
+    const until = Math.min(now + 1800000, Date.parse(this.store.listVisits(t.companyId, t.branchId).find(v => v.id === t.activeVisitId)!.expiresAt));
+    session = this.newQr();
+    const dinerId = name === undefined ? undefined : identify(this.store, t.activeVisitId, name);
+    if (dinerId) ledger(this.store, t.activeVisitId).tokens.set(dinerId, session);
+    this.guests.set(session, { qr, visit: t.activeVisitId, until, dinerId });
+    return { ...info, until, session, dinerId, name: dinerId ? ledger(this.store, t.activeVisitId).names.get(dinerId) : undefined };
+  }
+  async guestPersistent(qr: string, session?: string, join = false,name?:unknown) {
+    const raw = this.store.findTableByQr(qr);
+    if (!raw) throw missing();
     const company = this.store.getCompany(raw.companyId),
       branch = this.store.getBranch(raw.branchId);
     if (
@@ -338,10 +364,18 @@ export class TableManagementService {
       throw missing();
     const t = this.sync(raw),
       now = Date.now();
-    for (const [k, v] of this.guests) if (v.until <= now) this.guests.delete(k);
-    const g = session ? this.guests.get(session) : undefined;
+    if (!this.sessionResolver)
+      for (const [k, v] of this.guests) if (v.until <= now) this.guests.delete(k);
+    const persisted = session && this.sessionResolver ? await this.sessionResolver(qr, session) : null;
+    const g = !this.sessionResolver && session ? this.guests.get(session) : undefined;
     const info = { company: company.name, branch: branch.name, table: t.name };
-    if (g && g.qr === qr && g.visit === t.activeVisitId){
+    if (persisted) {
+      const until = Math.min(now + 1800000, Date.parse(persisted.expires_at));
+      const book = ledger(this.store, persisted.visit_id);
+      const nickname = book.names.get(persisted.diner_id);
+      return { ...info, until, session, dinerId: persisted.diner_id, name: nickname };
+    }
+    if (!this.sessionResolver && g && g.qr === qr && g.visit === t.activeVisitId){
       if(join&&name!==undefined&&!g.dinerId)g.dinerId=identify(this.store,g.visit,name);
       return {...info,until:g.until,session,dinerId:g.dinerId,name:g.dinerId?ledger(this.store,g.visit).names.get(g.dinerId):undefined};
     }
@@ -353,7 +387,14 @@ export class TableManagementService {
     const until = Math.min(now + 1800000, Date.parse(v.expiresAt));
     session = this.newQr();
     const dinerId=name===undefined?undefined:identify(this.store,v.id,name);
-    this.guests.set(session, { qr, visit: v.id, until,dinerId });
+    if (dinerId) ledger(this.store, v.id).tokens.set(dinerId, session);
+    if (!this.sessionResolver) this.guests.set(session, { qr, visit: v.id, until,dinerId });
     return { ...info, until, session,dinerId,name:dinerId?ledger(this.store,v.id).names.get(dinerId):undefined };
+  }
+  async serviceCallContext(qr: string, session: string | undefined) {
+    const info = await this.guestPersistent(qr, session);
+    const table = this.store.findTableByQr(qr);
+    if (!table?.activeVisitId || !session || !info.until) throw missing();
+    return { companyId: table.companyId, branchId: table.branchId, tableId: table.id, visitId: table.activeVisitId };
   }
 }

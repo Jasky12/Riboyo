@@ -18,10 +18,12 @@ export function createApiRouter(service: DemoService, authService?: AuthService)
   });
 
   router.get('/demo/state', technicalOnlyGuard, async (request, response) => {
+    response.locals.operational = true;
     response.json(await execute(request, 'technicalState', () => service.getState()));
   });
 
   router.post('/demo/probes', technicalOnlyGuard, async (request, response) => {
+    response.locals.operational = true;
     response
       .status(201)
       .json(await execute(request, 'technicalProbe', () => service.createProbe(request.body)));

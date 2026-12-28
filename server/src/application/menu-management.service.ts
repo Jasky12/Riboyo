@@ -4,7 +4,7 @@ import type { LocaleCode } from '../domain/auth-models.ts';
 import type { Branch, CurrencyCode, Menu, MenuCatalog, MenuCategory, MenuProduct, ProductModifierGroup, ProductModifierOption } from '../domain/models.ts';
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import { AuthService, type AuthContext } from './auth.service.ts';
-import { MemoryStore } from '../store/memory-store.ts';
+import type { OperationalRepository } from '../repositories/operational.repository.ts';
 
 const LOCALES: readonly LocaleCode[] = ['es', 'en', 'fr', 'ht', 'pt', 'it'];
 const ALLERGEN_LIMIT = 24;
@@ -26,8 +26,8 @@ export interface MenuProductInput {
 
 export class MenuManagementService {
   private readonly auth: AuthService;
-  private readonly store: MemoryStore;
-  constructor(auth: AuthService, store: MemoryStore) { this.auth = auth; this.store = store; }
+  private readonly store: OperationalRepository;
+  constructor(auth: AuthService, store: OperationalRepository) { this.auth = auth; this.store = store; }
 
   catalog(sessionToken: string | undefined, requestedBranchId?: string): MenuCatalog {
     const context = this.menuContext(sessionToken, false);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { MemoryStore } from "../store/memory-store.ts";
+import type { OperationalRepository } from "../repositories/operational.repository.ts";
 import type { DiningTable } from "../domain/models.ts";
 import { AppError } from "../domain/errors.ts";
 
@@ -11,6 +11,7 @@ type RequestBill = {
   shares: number[];
 };
 type Payment = {
+  idempotencyKey: string;
   amount: number;
   allocations: Record<string, number>;
   at: string;
@@ -18,6 +19,7 @@ type Payment = {
 };
 export type Ledger = {
   names: Map<string, string>;
+  tokens: Map<string, string>;
   payments: Payment[];
   request: RequestBill | null;
   sequence: number;
@@ -25,15 +27,15 @@ export type Ledger = {
 function conflict(): never {
   throw new AppError("CONFLICT", 409, "Invalid or stale bill");
 }
-export function ledger(store: MemoryStore, visit: string): Ledger {
+export function ledger(store: OperationalRepository, visit: string): Ledger {
   let book = store.accounts.get(visit);
   if (!book) {
-    book = { names: new Map(), payments: [], request: null, sequence: 0 };
+    book = { names: new Map(), tokens: new Map(), payments: [], request: null, sequence: 0 };
     store.accounts.set(visit, book);
   }
   return book;
 }
-export function identify(store: MemoryStore, visit: string, name: unknown) {
+export function identify(store: OperationalRepository, visit: string, name: unknown) {
   if (
     typeof name !== "string" ||
     !name.trim() ||
@@ -45,7 +47,7 @@ export function identify(store: MemoryStore, visit: string, name: unknown) {
   ledger(store, visit).names.set(id, name.trim());
   return id;
 }
-export function account(store: MemoryStore, t: DiningTable) {
+export function account(store: OperationalRepository, t: DiningTable) {
   const visit = t.activeVisitId;
   if (!visit) conflict();
   const book = ledger(store, visit);
@@ -93,7 +95,8 @@ export function account(store: MemoryStore, t: DiningTable) {
   );
   const version = [
     visit,
-    book.sequence,
+    JSON.stringify(book.request),
+    JSON.stringify(book.payments.map(({ amount, allocations, at }) => ({ amount, allocations, at }))),
     people.length,
     orders.length,
     total,
@@ -112,12 +115,12 @@ export function account(store: MemoryStore, t: DiningTable) {
     request: book.request,
   };
 }
-export function checkClose(store: MemoryStore, t: DiningTable) {
+export function checkClose(store: OperationalRepository, t: DiningTable) {
   const a = account(store, t);
   if (a.due || a.active || a.request) conflict();
 }
 export function transact(
-  store: MemoryStore,
+  store: OperationalRepository,
   t: DiningTable,
   input: unknown,
   actor: string,
@@ -194,6 +197,7 @@ export function transact(
     }
     if (left) conflict();
     book.payments.push({
+      idempotencyKey: [t.activeVisitId, version, actor, amount, target ?? ""].join(":"),
       amount,
       allocations,
       at: new Date().toISOString(),
