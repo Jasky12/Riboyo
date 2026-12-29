@@ -149,7 +149,7 @@ for (const mode of ['production', 'staging', undefined, 'test', 'development']) 
   });
 }
 
-test('test admin has no fallback credentials and requires explicit opt-in', t => {
+test('test admin has no fallback credentials and requires explicit opt-in', async t => {
   configureSimulation(t, 'development');
   assert.doesNotThrow(() => createApp({ testMemory: true }));
   process.env['RIBOYO_TEST_SUPER_ADMIN'] = '1';
@@ -160,16 +160,16 @@ test('test admin has no fallback credentials and requires explicit opt-in', t =>
   assert.throws(() => createApp({ testMemory: true }));
 });
 
-test('production refuses even an outstanding simulated challenge', t => {
+test('production refuses even an outstanding simulated challenge', async t => {
   configureSimulation(t, 'development');
   const service = new AuthService(new MemoryStore());
   const email = randomEmail('owner');
-  const owner = service.registerOwner({ email, password: randomText('password'), displayName: 'QA Owner',
+  const owner = await service.registerOwner({ email, password: randomText('password'), displayName: 'QA Owner',
     companyName: 'QA Restaurant', branchName: 'Main', city: 'Santiago' });
   const challenge = service.requestRecovery({ email }).recoveryCookie;
   assert.ok(challenge);
   process.env['NODE_ENV'] = 'production';
-  assert.throws(() => service.confirmRecovery(challenge, { newPassword: randomText('changed') }), { code: 'RECOVERY_DISABLED' });
+  await assert.rejects(() => service.confirmRecovery(challenge, { newPassword: randomText('changed') }), { code: 'RECOVERY_DISABLED' });
   assert.ok(service.getProfile(owner.sessionToken));
 });
 
@@ -226,11 +226,11 @@ test('recovery uses a one-use browser-bound challenge and revokes previous sessi
   }
 });
 
-test('role authorization denies self-escalation and revokes parallel sessions', () => {
+test('role authorization denies self-escalation and revokes parallel sessions', async () => {
   const store = new MemoryStore();
   const service = new AuthService(store);
   const ownerPassword = randomText('owner-password');
-  const owner = service.registerOwner({
+  const owner = await service.registerOwner({
     displayName: randomText('Owner'),
     email: randomEmail('owner'),
     password: ownerPassword,
@@ -246,7 +246,7 @@ test('role authorization denies self-escalation and revokes parallel sessions', 
     status: 'active',
     preferredLocale: 'es',
     emailVerifiedAt: new Date().toISOString(),
-    passwordHash: hashPassword(employeePassword),
+    passwordHash: await hashPassword(employeePassword),
   });
 
   const secondBranch = store.createBranch({
@@ -260,7 +260,7 @@ test('role authorization denies self-escalation and revokes parallel sessions', 
 
   const assignment = service.assignRole(owner.sessionToken, { targetUserId: employee.id, role: 'waiter', branchId: owner.profile.branches[0].id });
   assert.equal(assignment.role, 'waiter');
-  const employeeSession = service.login({ email: employee.email, password: employeePassword }).sessionToken;
+  const employeeSession = (await service.login({ email: employee.email, password: employeePassword })).sessionToken;
   assert.ok(service.getProfile(employeeSession)?.permissions.includes('branch:read'));
   assert.throws(() => service.assignRole(owner.sessionToken, { targetUserId: owner.profile.user.id, role: 'branch_admin', branchId: owner.profile.branches[0].id }), /own privileges/);
   service.revokeRole(owner.sessionToken, assignment.id);
@@ -271,8 +271,8 @@ test('role authorization denies self-escalation and revokes parallel sessions', 
   assert.equal(restricted.branches.length, 0);
   assert.throws(() => service.switchBranch(employeeSession, owner.profile.branches[0].id));
 
-  const secondSession = service.login({ email: owner.profile.user.email, password: ownerPassword }).sessionToken;
-  const changed = service.changePassword(owner.sessionToken, { currentPassword: ownerPassword, newPassword: randomText('changed-password') });
+  const secondSession = (await service.login({ email: owner.profile.user.email, password: ownerPassword })).sessionToken;
+  const changed = await service.changePassword(owner.sessionToken, { currentPassword: ownerPassword, newPassword: randomText('changed-password') });
   assert.ok(changed.sessionToken);
   assert.equal(service.getProfile(secondSession), null);
 });

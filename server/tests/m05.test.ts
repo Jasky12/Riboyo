@@ -5,10 +5,10 @@ import { AuthService } from "../src/application/auth.service.ts";
 import { TableManagementService } from "../src/application/table-management.service.ts";
 import { MemoryStore } from "../src/store/memory-store.ts";
 
-function fixture() {
+async function fixture() {
   const store = new MemoryStore();
   const auth = new AuthService(store);
-  const owner = auth.registerOwner({
+  const owner = await auth.registerOwner({
     displayName: "Tables Owner",
     email: `tables-${Date.now()}@example.test`,
     password: "Tables-Owner!123Aa",
@@ -21,8 +21,8 @@ function fixture() {
   service.createSector(owner.sessionToken, { name: "Centro" });
   return { store, auth, owner, service };
 }
-test("M05 creates isolated tables, rotates QR and prevents duplicate visits", () => {
-  const x = fixture();
+test("M05 creates isolated tables, rotates QR and prevents duplicate visits", async () => {
+  const x = await fixture();
   const dash = x.service.dashboard(x.owner.sessionToken);
   assert.equal(dash.summary.total, 0);
   const table = x.service.createTable(x.owner.sessionToken, {
@@ -55,8 +55,8 @@ test("M05 creates isolated tables, rotates QR and prevents duplicate visits", ()
   );
   assert.ok(visit.token);
 });
-test("M05 denies cross-company and write actions without permission", () => {
-  const x = fixture();
+test("M05 denies cross-company and write actions without permission", async () => {
+  const x = await fixture();
   const other = x.store.createCompany({ name: "Other", slug: "other" });
   const otherBranch = x.store.createBranch({
     companyId: other.id,
@@ -71,8 +71,8 @@ test("M05 denies cross-company and write actions without permission", () => {
 });
 import { OwnerManagementService } from "../src/application/owner-management.service.ts";
 import { createApp } from "../src/http/app.ts";
-test("M05 CRUD, branch boundaries, invalid edits and assignment", () => {
-  const { store, service: s, owner: o } = fixture(),
+test("M05 CRUD, branch boundaries, invalid edits and assignment", async () => {
+  const { store, service: s, owner: o } = await fixture(),
     k = o.sessionToken,
     d = s.dashboard(k),
     a = d.sectors[0],
@@ -115,9 +115,9 @@ test("M05 CRUD, branch boundaries, invalid edits and assignment", () => {
   s.remove(k, b.id, true);
   assert.deepEqual(s.dashboard(k).tables, [u]);
 });
-test("M05 guest expiry, staff expiry, rotation and closure", (ctx) => {
+test("M05 guest expiry, staff expiry, rotation and closure", async (ctx) => {
   ctx.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const { service: s, owner: o, auth } = fixture(),
+  const { service: s, owner: o, auth } = await fixture(),
     k = o.sessionToken,
     t = s.createTable(k, {
       sectorId: s.dashboard(k).sectors[0].id,
@@ -145,20 +145,20 @@ test("M05 guest expiry, staff expiry, rotation and closure", (ctx) => {
   assert.equal(s.dashboard(k).summary.free, 1);
   s.startVisit(k, t.id);
 });
-test("M05 manager read-only", () => {
-  const { auth, store, owner, service } = fixture(),
+test("M05 manager read-only", async () => {
+  const { auth, store, owner, service } = await fixture(),
     os = new OwnerManagementService(auth, store),
     branchId = owner.profile.branches[0].id;
   const inv = os.createInvitation(owner.sessionToken, {
     email: "reader@example.test",
     assignments: [{ branchId, role: "branch_admin", actions: ["read"] }],
   });
-  const k = os.acceptInvitation({
+  const k = (await os.acceptInvitation({
     token: inv.token,
     displayName: "Test Manager",
     password: "Manager-test-2026!",
     preferredLocale: "es",
-  }).sessionToken;
+  })).sessionToken;
   const sectorId = service.dashboard(k).sectors[0].id,
     t = service.createTable(owner.sessionToken, {
       sectorId,

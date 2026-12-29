@@ -17,7 +17,7 @@ import {
 import { operationalAccess, type Operation, isBranchScopedRole, isRoleCode, permissionsForRoles, portalActionsForAssignment } from '../domain/permissions.ts';
 import { assertRecord, requiredText } from '../domain/validation.ts';
 import type { Branch, Company } from '../domain/models.ts';
-import { hashPassword, validatePassword, verifyPassword } from '../security/password.ts';
+import { hashPassword, needsPasswordRehash, validatePassword, verifyPassword } from '../security/password.ts';
 import { IdentityRepository } from '../repositories/identity.repository.ts';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -61,7 +61,7 @@ export class AuthService {
     this.store = store;
   }
 
-  registerOwner(input: unknown): AuthResult {
+  async registerOwner(input: unknown): Promise<AuthResult> {
     assertRecord(input);
     const displayName = requiredText(input['displayName'], 'displayName', 80);
     const email = normalizeEmail(requiredText(input['email'], 'email', 254));
@@ -77,6 +77,7 @@ export class AuthService {
       throw new AppError('ACCOUNT_ALREADY_EXISTS', 409, 'An account with this email already exists');
     }
 
+    const passwordHash = await hashPassword(password);
     const company: Company = this.store.createCompany({ name: companyName, slug: uniqueSlug(companyName, this.store), city });
     const branch: Branch = this.store.createBranch({
       companyId: company.id,
@@ -91,14 +92,14 @@ export class AuthService {
       status: 'active',
       preferredLocale: readLocale(input['preferredLocale']),
       emailVerifiedAt: new Date().toISOString(),
-      passwordHash: hashPassword(password),
+      passwordHash,
     });
     this.store.createRoleAssignment({ userId: user.id, companyId: company.id, branchId: null, role: 'owner' });
     const issued = this.issueSession(user, branch.id);
     return { sessionToken: issued.token, profile: this.profileFromContext(issued.context) };
   }
 
-  login(input: unknown, ip = 'unknown'): AuthResult {
+  async login(input: unknown, ip = 'unknown', audit = true): Promise<AuthResult> {
     assertRecord(input);
     const email = normalizeEmail(requiredText(input['email'], 'email', 254));
     const password = requiredText(input['password'], 'password', 128);
@@ -106,12 +107,16 @@ export class AuthService {
     if (!this.store.persistent) this.assertLoginRate(key);
     const user = this.store.getUserByEmail(email);
     const company = user?.companyId ? this.store.getCompany(user.companyId) : undefined;
-    if (!user || user.status !== 'active' || (company && company.status !== 'active') || !user.emailVerifiedAt || !verifyPassword(password, user.passwordHash)) {
+    if (!user || user.status !== 'active' || (company && company.status !== 'active') || !user.emailVerifiedAt || !await verifyPassword(password, user.passwordHash)) {
       if (!this.store.persistent) this.recordLoginFailure(key);
       throw new AppError('AUTH_INVALID_CREDENTIALS', 401, GENERIC_LOGIN_MESSAGE);
     }
     if (!this.store.persistent) this.failedLogins.delete(key);
-    const issued = this.issueSession(user, this.defaultBranchForUser(user));
+    const authenticatedUser = needsPasswordRehash(user.passwordHash)
+      ? this.store.bumpUserSessionVersion(this.store.updateUser(user.id, { passwordHash: await hashPassword(password) }).id)
+      : user;
+    const issued = this.issueSession(authenticatedUser, this.defaultBranchForUser(authenticatedUser));
+    if (audit) this.securityAudit(authenticatedUser, 'security.login_succeeded');
     return { sessionToken: issued.token, profile: this.profileFromContext(issued.context) };
   }
 
@@ -150,17 +155,17 @@ export class AuthService {
     return this.profileFromContext({ ...context, user });
   }
 
-  changePassword(sessionToken: string | undefined, input: unknown): AuthResult {
+  async changePassword(sessionToken: string | undefined, input: unknown): Promise<AuthResult> {
     const context = this.requireContext(sessionToken);
     this.requirePermission(context, 'session:change_password');
     assertRecord(input);
     const currentPassword = requiredText(input['currentPassword'], 'currentPassword', 128);
     const newPassword = requiredText(input['newPassword'], 'newPassword', 128);
     validatePassword(newPassword);
-    if (!verifyPassword(currentPassword, context.user.passwordHash)) {
+    if (!await verifyPassword(currentPassword, context.user.passwordHash)) {
       throw new AppError('AUTH_INVALID_PASSWORD', 401, 'The current password is not valid');
     }
-    const updated = this.store.updateUser(context.user.id, { passwordHash: hashPassword(newPassword) });
+    const updated = this.store.updateUser(context.user.id, { passwordHash: await hashPassword(newPassword) });
     const versioned = this.store.bumpUserSessionVersion(updated.id);
     this.store.deleteSessionsForUser(versioned.id);
     this.securityAudit(versioned, 'security.password_changed');
@@ -189,7 +194,7 @@ export class AuthService {
     };
   }
 
-  confirmRecovery(recoveryCookie: string | undefined, input: unknown): void {
+  async confirmRecovery(recoveryCookie: string | undefined, input: unknown): Promise<void> {
     if (!allowsSimulation()) throw new AppError('RECOVERY_DISABLED', 404, 'Recovery unavailable');
     if (!recoveryCookie) throw new AppError('RECOVERY_INVALID', 400, 'The recovery request is not valid');
     assertRecord(input);
@@ -204,7 +209,7 @@ export class AuthService {
     }
     const user = this.store.getUserById(challenge.userId);
     if (!user || user.status !== 'active') throw new AppError('RECOVERY_INVALID', 400, 'The recovery request is not valid');
-    this.store.updateUser(user.id, { passwordHash: hashPassword(newPassword) });
+    this.store.updateUser(user.id, { passwordHash: await hashPassword(newPassword) });
     this.store.bumpUserSessionVersion(user.id);
     this.store.deleteSessionsForUser(user.id);
     this.store.updateRecoveryChallenge(challenge.id, { usedAt: new Date().toISOString() });

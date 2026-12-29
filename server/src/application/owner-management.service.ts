@@ -170,7 +170,7 @@ export class OwnerManagementService {
     this.audit(context.user.id, companyId, 'staff.access_updated');
   }
 
-  acceptInvitation(input: unknown): { profile: AuthProfile; sessionToken: string } {
+  async acceptInvitation(input: unknown): Promise<{ profile: AuthProfile; sessionToken: string }> {
     if (!allowsSimulation()) throw new AppError('INVITATION_EMAIL_UNAVAILABLE', 503, 'Invitation acceptance is not available');
     assertRecord(input);
     this.assertAllowed(input, new Set(['token', 'displayName', 'password', 'preferredLocale']));
@@ -184,10 +184,10 @@ export class OwnerManagementService {
     const password = requiredText(input['password'], 'password', 128);
     validatePassword(password);
     const preferredLocale = readLocale(input['preferredLocale']);
-    const user = this.store.createUser({ email, displayName, companyId: invitation.companyId, status: 'active', preferredLocale, emailVerifiedAt: new Date().toISOString(), passwordHash: hashPassword(password) });
+    const user = this.store.createUser({ email, displayName, companyId: invitation.companyId, status: 'active', preferredLocale, emailVerifiedAt: new Date().toISOString(), passwordHash: await hashPassword(password) });
     for (const assignment of invitation.assignments) this.store.createRoleAssignment({ userId: user.id, companyId: invitation.companyId, branchId: assignment.branchId, role: assignment.role, actions: assignment.actions });
     this.store.updateInvitation(invitation.id, { acceptedAt: new Date().toISOString() });
-    return this.auth.login({ email, password });
+    return this.auth.login({ email, password }, 'unknown', false);
   }
 
   setStaffAssignments(sessionToken: string | undefined, targetUserId: string, input: unknown): OwnerStaffSummary {

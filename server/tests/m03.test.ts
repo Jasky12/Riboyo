@@ -15,16 +15,16 @@ test.after(() => {
   else process.env['NODE_ENV'] = previousNodeEnv;
 });
 
-function fixture(prefix: string) {
+async function fixture(prefix: string) {
   const store = new MemoryStore();
   const auth = new AuthService(store);
-  const owner = auth.registerOwner({ displayName: `${prefix} Owner`, email: `${randomUUID()}@example.test`, password: `test-${randomUUID()}`, companyName: `${prefix} Company`, branchName: `${prefix} Main`, city: 'Santiago' });
+  const owner = await auth.registerOwner({ displayName: `${prefix} Owner`, email: `${randomUUID()}@example.test`, password: `test-${randomUUID()}`, companyName: `${prefix} Company`, branchName: `${prefix} Main`, city: 'Santiago' });
   return { store, auth, ownerService: new OwnerManagementService(auth, store), owner };
 }
 
-test('M03 updates only the authenticated company and persists branch configuration', () => {
-  const a = fixture('A');
-  const b = fixture('B');
+test('M03 updates only the authenticated company and persists branch configuration', async () => {
+  const a = await fixture('A');
+  const b = await fixture('B');
   const companyA = a.owner.profile.user.companyId as string;
   const branchA = a.owner.profile.branches[0].id;
   const branchB = b.owner.profile.branches[0].id;
@@ -48,9 +48,9 @@ test('M03 updates only the authenticated company and persists branch configurati
   assert.notEqual(a.ownerService.dashboard(a.owner.sessionToken).company.id, b.ownerService.dashboard(b.owner.sessionToken).company.id);
 });
 
-test('M03 invitation acceptance binds the invited employee to one company and assigned branches', () => {
-  const a = fixture('Invite A');
-  const b = fixture('Invite B');
+test('M03 invitation acceptance binds the invited employee to one company and assigned branches', async () => {
+  const a = await fixture('Invite A');
+  const b = await fixture('Invite B');
   const branchId = a.owner.profile.branches[0].id;
   const email = `${randomUUID()}@example.test`;
   const invite = a.ownerService.createInvitation(a.owner.sessionToken, { email, assignments: [{ branchId, role: 'waiter' }, { branchId, role: 'kitchen' }] });
@@ -59,21 +59,21 @@ test('M03 invitation acceptance binds the invited employee to one company and as
   assert.throws(() => b.ownerService.revokeInvitation(b.owner.sessionToken, invite.id), { code: 'RESOURCE_NOT_FOUND' });
   assert.throws(() => a.ownerService.createInvitation(a.owner.sessionToken, { email: `${randomUUID()}@example.test`, assignments: [{ branchId: b.owner.profile.branches[0].id, role: 'bar' }] }), { code: 'RESOURCE_NOT_FOUND' });
 
-  const result = a.ownerService.acceptInvitation({ token: invite.token, displayName: 'QA Staff', password: `staff-${randomUUID()}`, preferredLocale: 'es' });
+  const result = await a.ownerService.acceptInvitation({ token: invite.token, displayName: 'QA Staff', password: `staff-${randomUUID()}`, preferredLocale: 'es' });
   assert.equal(result.profile.user.companyId, a.owner.profile.user.companyId);
   assert.deepEqual(result.profile.roles.map((role) => role.role).sort(), ['kitchen', 'waiter']);
   assert.deepEqual(result.profile.branches.map((branch) => branch.id), [branchId]);
-  assert.throws(() => a.ownerService.acceptInvitation({ token: invite.token, displayName: 'Second use', password: `staff-${randomUUID()}` }), { code: 'RESOURCE_NOT_FOUND' });
+  await assert.rejects(() => a.ownerService.acceptInvitation({ token: invite.token, displayName: 'Second use', password: `staff-${randomUUID()}` }), { code: 'RESOURCE_NOT_FOUND' });
   assert.equal(a.ownerService.dashboard(a.owner.sessionToken).summary.activeStaff, 1);
   assert.equal(a.ownerService.dashboard(a.owner.sessionToken, branchId).staff[0].user.email, email);
 });
 
-test('M03 roles cannot grant Owner, employees can be deactivated without deleting history, and sessions are revoked', () => {
-  const a = fixture('Access');
+test('M03 roles cannot grant Owner, employees can be deactivated without deleting history, and sessions are revoked', async () => {
+  const a = await fixture('Access');
   const branchId = a.owner.profile.branches[0].id;
   const email = `${randomUUID()}@example.test`;
   const invite = a.ownerService.createInvitation(a.owner.sessionToken, { email, assignments: [{ branchId, role: 'waiter' }] });
-  const employee = a.ownerService.acceptInvitation({ token: invite.token, displayName: 'Staff', password: `staff-${randomUUID()}` });
+  const employee = await a.ownerService.acceptInvitation({ token: invite.token, displayName: 'Staff', password: `staff-${randomUUID()}` });
   const employeeId = employee.profile.user.id;
   const session = employee.sessionToken;
 
@@ -91,8 +91,8 @@ test('M03 roles cannot grant Owner, employees can be deactivated without deletin
   assert.equal(a.store.listAuditEvents().some((event) => event.action === 'staff.deactivated'), true);
 });
 
-test('M03 branch status and dashboard counters use stored records, not invented metrics', () => {
-  const a = fixture('Metrics');
+test('M03 branch status and dashboard counters use stored records, not invented metrics', async () => {
+  const a = await fixture('Metrics');
   const branchId = a.owner.profile.branches[0].id;
   const before = a.ownerService.dashboard(a.owner.sessionToken);
   assert.deepEqual(before.summary, { activeBranches: 1, activeStaff: 0, pendingInvitations: 0, totalBranches: 1 });

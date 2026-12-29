@@ -47,6 +47,7 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   if (pg) pg.operational = operationalRepository;
   if (pg) tableService.setSessionResolver((qr, session) => pg.operational!.resolveGuest(qr, session));
   const waiterService = new WaiterService(authService, operationalStore);
+  const app = express();
   if (!pg && allowsSimulation() && process.env['RIBOYO_TEST_SUPER_ADMIN'] === '1') {
     const email = process.env['RIBOYO_TEST_ADMIN_EMAIL']?.trim().toLowerCase();
     const password = process.env['RIBOYO_TEST_ADMIN_PASSWORD'];
@@ -54,18 +55,23 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
       throw new Error('Test admin requires an unused @example.test address and a password');
     }
     validatePassword(password);
-    const user = store.createUser({
-      email,
-      displayName: 'Super Admin M02',
-      companyId: null,
-      status: 'active',
-      preferredLocale: 'es',
-      emailVerifiedAt: new Date().toISOString(),
-      passwordHash: hashPassword(password),
+    const ready = hashPassword(password).then(passwordHash => {
+      const user = store.createUser({
+        email,
+        displayName: 'Super Admin M02',
+        companyId: null,
+        status: 'active',
+        preferredLocale: 'es',
+        emailVerifiedAt: new Date().toISOString(),
+        passwordHash,
+      });
+      store.createRoleAssignment({ userId: user.id, companyId: null, branchId: null, role: 'super_admin' });
+    }).then(() => null, error => ({ error }));
+    app.use(async (_req, _res, next) => {
+      const failure = await ready;
+      next(failure?.error);
     });
-    store.createRoleAssignment({ userId: user.id, companyId: null, branchId: null, role: 'super_admin' });
   }
-  const app = express();
   app.locals.testMemory = options.testMemory === true;
   app.locals.identity = pg;
   app.locals.pool = database?.pool;

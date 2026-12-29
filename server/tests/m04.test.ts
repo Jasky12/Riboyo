@@ -11,15 +11,15 @@ const previousNodeEnv = process.env['NODE_ENV'];
 process.env['NODE_ENV'] = 'test';
 test.after(() => { if (previousNodeEnv === undefined) delete process.env['NODE_ENV']; else process.env['NODE_ENV'] = previousNodeEnv; });
 
-function fixture(prefix: string) {
+async function fixture(prefix: string) {
   const store = new MemoryStore();
   const auth = new AuthService(store);
-  const owner = auth.registerOwner({ displayName: `${prefix} Owner`, email: `${randomUUID()}@example.test`, password: `Owner-${randomUUID()}Aa1!`, companyName: `${prefix} Company`, branchName: `${prefix} Main`, city: 'Santiago', preferredLocale: 'es' });
+  const owner = await auth.registerOwner({ displayName: `${prefix} Owner`, email: `${randomUUID()}@example.test`, password: `Owner-${randomUUID()}Aa1!`, companyName: `${prefix} Company`, branchName: `${prefix} Main`, city: 'Santiago', preferredLocale: 'es' });
   return { store, auth, menu: new MenuManagementService(auth, store), owner };
 }
 
-test('M04 catalog CRUD stores categories, products, translations, images, allergens and modifiers', () => {
-  const a = fixture('Catalog');
+test('M04 catalog CRUD stores categories, products, translations, images, allergens and modifiers', async () => {
+  const a = await fixture('Catalog');
   const branchId = a.owner.profile.branches[0].id;
   const catalog = a.menu.catalog(a.owner.sessionToken, branchId);
   assert.equal(catalog.products.length, 0);
@@ -41,8 +41,8 @@ test('M04 catalog CRUD stores categories, products, translations, images, allerg
   assert.throws(() => a.menu.createProduct(a.owner.sessionToken, { branchId, categoryId: category.id, name: 'Bad', description: 'Bad', price: 1, imageUrl: 'https://unsafe.example/photo.jpg' }), { code: 'INVALID_FIELD' });
 });
 
-test('M04 menu publication and availability filters expose only published products', () => {
-  const a = fixture('Publish');
+test('M04 menu publication and availability filters expose only published products', async () => {
+  const a = await fixture('Publish');
   const branchId = a.owner.profile.branches[0].id;
   const category = a.menu.createCategory(a.owner.sessionToken, { branchId, name: 'Carta', visible: true });
   const menu = a.menu.createMenu(a.owner.sessionToken, { branchId, name: 'Carta de verano', published: false });
@@ -55,9 +55,9 @@ test('M04 menu publication and availability filters expose only published produc
   assert.equal(a.menu.publishedCatalog(a.owner.sessionToken, branchId).products.length, 0);
 });
 
-test('M04 denies cross-company catalog access and protects category deletion', () => {
-  const a = fixture('Tenant A');
-  const b = fixture('Tenant B');
+test('M04 denies cross-company catalog access and protects category deletion', async () => {
+  const a = await fixture('Tenant A');
+  const b = await fixture('Tenant B');
   const branchA = a.owner.profile.branches[0].id;
   const category = a.menu.createCategory(a.owner.sessionToken, { branchId: branchA, name: 'A category' });
   const product = a.menu.createProduct(a.owner.sessionToken, { branchId: branchA, categoryId: category.id, name: 'A product', description: 'A description', price: 1000 });
@@ -101,8 +101,8 @@ test('M04 HTTP routes expose the owner catalog and reject unauthenticated access
   }
 });
 
-test('M04 respects local weekdays, manual availability and partial updates', () => {
-  const a = fixture('Week');
+test('M04 respects local weekdays, manual availability and partial updates', async () => {
+  const a = await fixture('Week');
   const token = a.owner.sessionToken;
   const branchId = a.owner.profile.branches[0].id;
   const category = a.menu.createCategory(token, { branchId, name: 'Carta', visible: true });
