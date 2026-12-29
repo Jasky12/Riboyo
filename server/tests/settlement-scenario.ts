@@ -13,7 +13,7 @@ export async function settlementScenario(
     let cookie = '';
     return async (path: string, body?: unknown, allow = false) => {
       const r = await fetch(url + path, {
-        headers: { cookie, 'content-type': 'application/json' },
+        headers: { cookie, origin: 'http://127.0.0.1', 'content-type': 'application/json' },
         method: body ? 'POST' : 'GET',
         body: JSON.stringify(body),
       });

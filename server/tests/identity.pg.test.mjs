@@ -25,7 +25,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   const api = async (path, body, cookie = '', status = 200, method = body ? 'POST' : 'GET') => {
     const res = await fetch(base + path, {
       method,
-      headers: { cookie, 'content-type': 'application/json' },
+      headers: { cookie, origin: 'http://127.0.0.1', 'content-type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = res.status === 204 ? {} : await res.json();
@@ -38,6 +38,12 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   };
   const email = () => 'b03-' + randomUUID() + '@example.test';
   const credentials = { email: email(), password: randomUUID() };
+  const csrfProbe = await fetch(base + '/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ displayName: 'CSRF probe', companyName: 'CSRF probe', branchName: 'Main', city: 'Santiago', email: email(), password: randomUUID() }),
+  });
+  assert.equal(csrfProbe.status, 403);
   const register = (cred) =>
     api(
       '/auth/register',
@@ -198,7 +204,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     await new Promise(r=>listener.once('listening',r));
     try {
       const endpoint='http://127.0.0.1:'+listener.address().port+'/api'+path;
-      const headers={cookie:one.cookie,'content-type':'application/json'};
+      const headers={cookie:one.cookie,origin:'http://127.0.0.1','content-type':'application/json'};
       assert.deepEqual((await (await fetch(endpoint+'/cart',{headers})).json()).lines,lines);
       const submit={cartVersion:saved.version};
       const update=available=>api('/owner/menu/products/'+product.id,{available},owner.cookie,200,'PATCH');
@@ -353,7 +359,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     (
       await fetch(endpoint + 'login', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { origin: 'http://127.0.0.1', 'content-type': 'application/json' },
         body: JSON.stringify(bad),
       })
     ).status,
@@ -361,7 +367,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   );
   const persistedVisit = await fetch(base + '/public/tables/' + encodeURIComponent(rotated.qrToken) + '/visit', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { origin: 'http://127.0.0.1', 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'Persistent Guest' }),
   });
   assert.equal(persistedVisit.status, 200);

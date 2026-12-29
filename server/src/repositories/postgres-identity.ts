@@ -22,6 +22,7 @@ export interface Access {
   targetCompany?: string;
 }
 const hash = (s = '') => createHash('sha256').update(s).digest('hex');
+const SESSION_IDLE_MS = 4 * 60 * 60 * 1000;
 const tables = {
   companies: 'companies',
   branches: 'branches',
@@ -64,7 +65,15 @@ async function resolve(c: PoolClient, a: Access): Promise<Principal> {
             : ['session', hash(a.session)];
   const lookup = async () =>
     (await c.query<Principal>('select * from riboyo_identity($1,$2)', [kind, proof])).rows[0];
-  let p = await lookup();
+  let p: Principal | undefined = await lookup();
+  if (p?.uid && kind === 'session' && a.session) {
+    await context(c, p, proof, p.bid);
+    const session = (await c.query<{ last_seen_at: string }>(
+      'select last_seen_at from auth_sessions where token_hash=$1 and revoked_at is null',
+      [proof],
+    )).rows[0];
+    if (!session || Date.parse(session.last_seen_at) + SESSION_IDLE_MS <= Date.now()) p = undefined;
+  }
   // Serialize writes for this company, then revalidate after any concurrent revocation.
   const lock =
     p?.cid ??

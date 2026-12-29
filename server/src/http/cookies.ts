@@ -14,10 +14,13 @@ export function readCookie(request: Request, name: string): string | undefined {
 }
 
 export function setHttpOnlyCookie(response: Response, name: string, value: string, maxAgeSeconds: number): void {
-  const secure = process.env['NODE_ENV'] === 'production' ? '; Secure' : '';
-  response.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; Path=/; HttpOnly; SameSite=Lax${secure}`);
+  response.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; Path=/; HttpOnly; SameSite=Lax${secureAttribute()}`);
 }
 
 export function clearHttpOnlyCookie(response: Response, name: string): void {
-  response.append('Set-Cookie', `${name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+  response.append('Set-Cookie', `${name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax${secureAttribute()}`);
+}
+
+function secureAttribute(): string {
+  return process.env['NODE_ENV'] === 'production' ? '; Secure' : '';
 }

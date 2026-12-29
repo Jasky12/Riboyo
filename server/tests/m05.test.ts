@@ -117,7 +117,7 @@ test("M05 CRUD, branch boundaries, invalid edits and assignment", () => {
 });
 test("M05 guest expiry, staff expiry, rotation and closure", (ctx) => {
   ctx.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const { service: s, owner: o } = fixture(),
+  const { service: s, owner: o, auth } = fixture(),
     k = o.sessionToken,
     t = s.createTable(k, {
       sectorId: s.dashboard(k).sectors[0].id,
@@ -138,7 +138,10 @@ test("M05 guest expiry, staff expiry, rotation and closure", (ctx) => {
   s.endVisit(k, t.id);
   assert.equal(s.guest(q, g2.session).until, null);
   s.startVisit(k, t.id);
+  // Keep the authenticated staff session active while advancing the table clock.
+  auth.getProfile(k);
   ctx.mock.timers.tick(7200001);
+  auth.getProfile(k);
   assert.equal(s.dashboard(k).summary.free, 1);
   s.startVisit(k, t.id);
 });

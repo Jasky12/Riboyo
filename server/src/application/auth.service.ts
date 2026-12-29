@@ -21,6 +21,7 @@ import { hashPassword, validatePassword, verifyPassword } from '../security/pass
 import { IdentityRepository } from '../repositories/identity.repository.ts';
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const SESSION_IDLE_TTL_MS = 4 * 60 * 60 * 1000;
 const RECOVERY_TTL_MS = 15 * 60 * 1000;
 const GENERIC_LOGIN_MESSAGE = 'The email or password is not valid';
 const GENERIC_RECOVERY_MESSAGE = 'If the account exists, recovery can continue in this browser';
@@ -127,7 +128,11 @@ export class AuthService {
   logout(sessionToken: string | undefined): void {
     if (!sessionToken) return;
     const session = this.store.getSessionByTokenHash(hashToken(sessionToken));
-    if (session) this.store.deleteSession(session.id);
+    if (session) {
+      const user = this.store.getUserById(session.userId);
+      if (user) this.securityAudit(user, 'security.logout');
+      this.store.deleteSession(session.id);
+    }
   }
 
   updateProfile(sessionToken: string | undefined, input: unknown): AuthProfile {
@@ -158,6 +163,7 @@ export class AuthService {
     const updated = this.store.updateUser(context.user.id, { passwordHash: hashPassword(newPassword) });
     const versioned = this.store.bumpUserSessionVersion(updated.id);
     this.store.deleteSessionsForUser(versioned.id);
+    this.securityAudit(versioned, 'security.password_changed');
     const issued = this.issueSession(versioned, context.session.activeBranchId);
     return { sessionToken: issued.token, profile: this.profileFromContext(issued.context) };
   }
@@ -202,6 +208,7 @@ export class AuthService {
     this.store.bumpUserSessionVersion(user.id);
     this.store.deleteSessionsForUser(user.id);
     this.store.updateRecoveryChallenge(challenge.id, { usedAt: new Date().toISOString() });
+    this.securityAudit(user, 'security.recovery_completed');
   }
 
   switchBranch(sessionToken: string | undefined, branchId: unknown): AuthProfile {
@@ -333,7 +340,10 @@ export class AuthService {
   requireContext(sessionToken: string | undefined): AuthContext {
     if (!sessionToken) throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     const session = this.store.getSessionByTokenHash(hashToken(sessionToken));
-    if (!session || Date.parse(session.expiresAt) <= Date.now()) {
+    const now = Date.now();
+    const expiresAt = session ? Date.parse(session.expiresAt) : NaN;
+    const lastSeenAt = session ? Date.parse(session.lastSeenAt) : NaN;
+    if (!session || !Number.isFinite(expiresAt) || expiresAt <= now || !Number.isFinite(lastSeenAt) || lastSeenAt + SESSION_IDLE_TTL_MS <= now) {
       if (session) this.store.deleteSession(session.id);
       throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     }
@@ -430,6 +440,11 @@ export class AuthService {
     if (!context.permissions.includes(permission)) {
       throw new AppError('AUTH_FORBIDDEN', 403, 'The account is not authorized for this operation');
     }
+  }
+
+  private securityAudit(user: StoredUser, action: Extract<import('../domain/models.ts').AdminAuditEvent['action'], `security.${string}`>): void {
+    if (!user.companyId) return;
+    this.store.createAuditEvent({ actorUserId: user.id, companyId: user.companyId, action });
   }
 
   private defaultBranchForUser(user: StoredUser): string | null {

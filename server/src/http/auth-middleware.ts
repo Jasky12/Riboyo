@@ -10,6 +10,13 @@ export const requestOriginGuard: RequestHandler = (request, _response, next) => 
   }
   const origin = request.headers.origin;
   if (!origin) {
+    // Unit-test MemoryStore requests do not model a browser origin. Persistent
+    // authentication requests must carry Origin so cookie-authenticated writes
+    // cannot be forged by a cross-site form or opaque client.
+    if (!request.app.locals.testMemory) {
+      next(new AppError('CSRF_ORIGIN_DENIED', 403, 'An Origin header is required for state-changing requests'));
+      return;
+    }
     next();
     return;
   }

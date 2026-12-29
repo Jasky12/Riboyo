@@ -17,7 +17,7 @@ export interface Company {
 export interface AdminAuditEvent {
   id: string;
   actorUserId: string;
-  action: 'company.suspended' | 'company.activated' | 'company.profile_updated' | 'branch.created' | 'branch.updated' | 'branch.status_updated' | 'branch.payment_methods_updated' | 'branch.stations_updated' | 'staff.invited' | 'staff.access_updated' | 'staff.deactivated' | 'staff.reactivated' | 'menu.created' | 'menu.updated' | 'menu.deleted' | 'menu.published' | 'category.created' | 'category.updated' | 'category.deleted' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.availability_updated' | 'product.publication_updated';
+  action: 'company.suspended' | 'company.activated' | 'company.profile_updated' | 'branch.created' | 'branch.updated' | 'branch.status_updated' | 'branch.payment_methods_updated' | 'branch.stations_updated' | 'staff.invited' | 'staff.access_updated' | 'staff.deactivated' | 'staff.reactivated' | 'menu.created' | 'menu.updated' | 'menu.deleted' | 'menu.published' | 'category.created' | 'category.updated' | 'category.deleted' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.availability_updated' | 'product.publication_updated' | 'security.account_registered' | 'security.login_succeeded' | 'security.logout' | 'security.password_changed' | 'security.recovery_completed';
   companyId: string;
   createdAt: string;
 }
