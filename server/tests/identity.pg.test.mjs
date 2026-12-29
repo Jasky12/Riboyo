@@ -472,6 +472,13 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     },
     { qr: rotated.qrToken, table: table.id, product: product.id },
   );
+  const rateOwner = await api('/auth/login', { email: credentials.email, password: finalPassword });
+  await api('/auth/session/branch', { branchId: branch.id }, rateOwner.cookie, 200, 'PATCH');
+  const rateTable = (await api('/owner/tables', { name: 'QR rate test', capacity: 2, sectorId: sector.id, branchId: branch.id }, rateOwner.cookie, 201)).table;
+  await api('/owner/tables/' + rateTable.id + '/visits', {}, rateOwner.cookie, 201);
+  const rateMenu = '/public/tables/' + rateTable.qrToken + '/menu';
+  for (let attempt = 1; attempt <= 90; attempt++) await api(rateMenu);
+  await api(rateMenu, undefined, '', 429);
   const auditClient = await app.locals.pool.connect();
   try {
     await auditClient.query('begin');
