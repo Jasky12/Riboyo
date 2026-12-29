@@ -87,6 +87,24 @@ const missing = () => new AppError('NOT_FOUND', 404, 'Route not found');
 const denied = () => new AppError('AUTH_FORBIDDEN', 403, 'Access denied');
 const unauthenticated = () => new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
 
+// Limit write DTOs that otherwise pick individual fields from untrusted objects.
+// Catalog and owner services have their own resource-specific allowlists.
+const inputs: Partial<Record<Endpoint[2], readonly string[]>> = {
+  registerOwner: ['displayName', 'email', 'password', 'companyName', 'branchName', 'city', 'preferredLocale'],
+  assignRole: ['targetUserId', 'role', 'branchId'],
+  switchBranch: ['branchId'],
+  changePassword: ['currentPassword', 'newPassword'],
+  confirmRecovery: ['newPassword'],
+  setStaffStatus: ['status'],
+  setCompanyStatus: ['status'],
+  createSector: ['branchId', 'name'],
+  createTable: ['branchId', 'name', 'sectorId', 'capacity'],
+  transfer: ['toUserId'],
+  stationTransition: ['action'],
+  serveLines: ['lineIndexes'],
+  decide: ['decision'],
+};
+
 export function endpointGate() {
   const gate = Router();
   for (const endpoint of endpoints) {
@@ -119,6 +137,13 @@ export function requestScope(req: Request, operation: string) {
   const query = req.query;
   const body = req.body;
   const invalid = () => new AppError('INVALID_FIELD', 400, 'Invalid scope or protected field');
+  const fields = inputs[endpoint[2]];
+  if (fields && Object.keys(body ?? {}).some(key => !fields.includes(key))) throw invalid();
+  for (const field of ['companyId', 'userId', 'actorUserId', 'sessionVersion', 'passwordHash',
+    'permissions', 'roles', 'roleCodes', 'branchPermissions', 'activeBranchId', 'emailVerifiedAt']) {
+    if (body?.[field] !== undefined || query[field] !== undefined) throw invalid();
+  }
+  if (operation !== 'assignRole' && (body?.role !== undefined || body?.targetUserId !== undefined)) throw invalid();
   // The published menu contract ignores branch hints. Do not forward them to the repository.
   const queryBranch = operation === 'publicMenu' ? undefined : query.branchId;
   if (queryBranch !== undefined && !(req.method === 'GET' &&

@@ -153,7 +153,7 @@ export class TableManagementService {
   createSector(token: Session, input: unknown, id?: string) {
     assertRecord(input);
     const sector = id ? this.store.getSector(id) : undefined;
-    if (id && !sector) throw missing();
+    if (id && (!sector || (input["branchId"] !== undefined && input["branchId"] !== sector.branchId))) throw missing();
     const b = this.scope(
       token,
       sector?.branchId ?? input["branchId"],
