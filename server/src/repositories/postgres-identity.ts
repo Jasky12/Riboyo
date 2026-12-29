@@ -240,22 +240,22 @@ async function rate(c: PoolClient, a: Access) {
   const login = a.operation === 'login';
   if (
     !login &&
-    !['registerOwner', 'requestRecovery', 'confirmRecovery', 'acceptInvitation'].includes(a.operation)
+    !['changePassword', 'registerOwner', 'requestRecovery', 'confirmRecovery', 'acceptInvitation'].includes(a.operation)
   )
     return;
-  const key = hash(a.ip + '|' + (login ? (a.email ?? '') : ''));
+  const key = hash(a.ip + '|' + (login ? (a.email ?? '') : a.operation === 'changePassword' ? hash(a.session) : ''));
   await c.query("select set_config('app.rate_key',$1,true)", [key]);
   const { rows } = await c.query(
     `insert into rate_limit_buckets as b(scope,key_hash,window_start,hits,max_hits)
  values($1,$2,date_bin('5 minutes',now(),timestamptz '2000-01-01 UTC'),1,$3)
  on conflict(scope,key_hash,window_start) do update set hits=b.hits+1,updated_at=now(),
  blocked_until=case when b.hits+1>=b.max_hits then now()+interval '5 minutes' end
- returning hits,max_hits,exists(select from rate_limit_buckets where key_hash=$2 and scope=$1 and blocked_until>now()) as blocked`,
+ returning updated_at::text as stamp,hits,max_hits,exists(select from rate_limit_buckets where key_hash=$2 and scope=$1 and blocked_until>now()) as blocked`,
     [a.operation, key, login ? 5 : 40],
   );
   if (rows[0].blocked || rows[0].hits > rows[0].max_hits)
     throw new AppError('AUTH_RATE_LIMITED', 429, 'Too many attempts. Try again later');
-  return key;
+  return { key, stamp: rows[0].stamp as string };
 }
 
 export class PostgresIdentity {
@@ -271,6 +271,40 @@ export class PostgresIdentity {
     return rows;
   };
   async run<T>(a: Access, work: () => T | Promise<T>): Promise<T> {
+    if (!['registerOwner', 'login', 'changePassword', 'confirmRecovery', 'acceptInvitation'].includes(a.operation))
+      return this.transaction(a, work);
+
+    // Reserve rate capacity before crypto. The read transaction releases both
+    // the tenant lock and the pool client before any password work starts.
+    const { snapshot, ticket } = await this.transaction(a, ticket => ({
+      snapshot: structuredClone(this.current()), ticket,
+    }), 'read');
+    const pending = structuredClone(snapshot);
+    const result = await this.scope.run(pending, work);
+
+    return this.transaction(a, () => {
+      const fresh = this.current();
+      // A concurrent touch alone is harmless. All other changes (including
+      // consumed proofs, role changes and credential versions) invalidate this result.
+      for (const session of snapshot.sessions) {
+        const current = fresh.sessions.find(s => s.id === session.id);
+        if (!current) continue;
+        session.lastSeenAt = current.lastSeenAt;
+        const retained = pending.sessions.find(s => s.id === session.id);
+        if (retained && Date.parse(retained.lastSeenAt) < Date.parse(current.lastSeenAt))
+          retained.lastSeenAt = current.lastSeenAt;
+      }
+      if (!isDeepStrictEqual(snapshot, fresh))
+        throw new AppError('CONFLICT', 409, 'Identity changed during authentication');
+      Object.assign(fresh, pending);
+      return result;
+    }, 'write', ticket);
+  }
+
+  private async transaction<T>(
+    a: Access, work: (ticket?: Awaited<ReturnType<typeof rate>>) => T | Promise<T>,
+    phase?: 'read' | 'write', ticket?: Awaited<ReturnType<typeof rate>>,
+  ): Promise<T> {
     const c = await this.pool.connect();
     let committed = false;
     let discard = false;
@@ -282,7 +316,7 @@ export class PostgresIdentity {
       );
       if (access.rows[0].invalid)
         throw new AppError('DATABASE_ROLE_INVALID', 503, 'Application role required');
-      const limitKey = await rate(c, a);
+      const limitKey = phase === 'write' ? undefined : await rate(c, a);
       if (a.qr !== undefined) {
         a.guest = (await c.query('select * from riboyo_qr_scope($1)', [a.qr])).rows[0];
         if (!a.guest) throw new AppError('RESOURCE_NOT_FOUND', 404, 'Unavailable');
@@ -313,7 +347,7 @@ export class PostgresIdentity {
       await context(c, p, proof, p.bid);
       let result: T;
       try {
-        const invoke = () => this.scope.run(rows, work);
+        const invoke = () => this.scope.run(rows, work, limitKey);
         if (a.operational && p.cid) {
           if (!this.operational)
             throw new AppError('DATABASE_UNAVAILABLE', 503, 'Operational repository required');
@@ -340,14 +374,22 @@ export class PostgresIdentity {
         }
         throw e;
       }
+      if (phase === 'read') {
+        await c.query('COMMIT');
+        return result;
+      }
       if (a.operation === 'registerOwner') p.cid = rows.companies[0].id;
       await context(c, p, proof, null);
       await flush(c, before, rows);
-      if (limitKey && a.operation === 'login')
+      if (ticket && a.operation === 'login') {
+        // Do not clear failures reserved after this attempt.
+        const { key, stamp } = ticket;
+        await c.query("select set_config('app.rate_key',$1,true)", [key]);
         await c.query(
-          "update rate_limit_buckets set hits=0,blocked_until=null where scope='login' and key_hash=$1 and hits>0",
-          [limitKey],
+          "update rate_limit_buckets set hits=0,blocked_until=null where scope='login' and key_hash=$1 and updated_at=$2::timestamptz",
+          [key, stamp],
         );
+      }
       await c.query('COMMIT');
       return result;
     } catch (error) {
