@@ -15,7 +15,8 @@ export function databaseUrlForEnvironment(): string {
   const parsed = new URL(databaseUrl);
   const expectedDatabase = environment === 'production' ? undefined : environment === 'test' ? 'riboyo_test' : 'riboyo_dev';
   const expectedUser = environment === 'production' ? undefined : environment === 'test' ? 'riboyo_test_login' : 'riboyo_dev_login';
-  if (expectedDatabase && (parsed.hostname !== '127.0.0.1' || parsed.port !== '5432' || parsed.pathname !== `/${expectedDatabase}` || decodeURIComponent(parsed.username) !== expectedUser)) {
+  const port = environment === 'test' && process.env['RIBOYO_TEST_ISOLATED'] === '1' ? '55432' : '5432';
+  if (expectedDatabase && (parsed.hostname !== '127.0.0.1' || parsed.port !== port || parsed.search || parsed.pathname !== `/${expectedDatabase}` || decodeURIComponent(parsed.username) !== expectedUser)) {
     throw new Error(`${key} must target the approved local ${expectedDatabase}/${expectedUser} connection`);
   }
   return databaseUrl;
