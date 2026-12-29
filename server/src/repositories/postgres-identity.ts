@@ -237,12 +237,25 @@ async function flush(c: PoolClient, before: IdentityRows, after: IdentityRows) {
 
 async function rate(c: PoolClient, a: Access) {
   const login = a.operation === 'login';
+  const publicQr = [
+    'publicMenu', 'guest', 'guestOrders', 'createGuest', 'guestCart', 'serviceCall', 'guestBill',
+  ].includes(a.operation);
   if (
     !login &&
+    !publicQr &&
     !['changePassword', 'registerOwner', 'requestRecovery', 'confirmRecovery', 'acceptInvitation'].includes(a.operation)
   )
     return;
-  const key = hash(a.ip + '|' + (login ? (a.email ?? '') : a.operation === 'changePassword' ? hash(a.session) : ''));
+  const key = hash(
+    a.ip + '|' +
+      (login
+        ? (a.email ?? '')
+        : publicQr
+          ? `${a.operation}|${a.qr ?? ''}|${a.dinerSession ? hash(a.dinerSession) : ''}`
+          : a.operation === 'changePassword'
+            ? hash(a.session)
+            : ''),
+  );
   await setTenantContext(c, {rate:key});
   const { rows } = await c.query(
     `insert into rate_limit_buckets as b(scope,key_hash,window_start,hits,max_hits)
@@ -250,7 +263,7 @@ async function rate(c: PoolClient, a: Access) {
  on conflict(scope,key_hash,window_start) do update set hits=b.hits+1,updated_at=now(),
  blocked_until=case when b.hits+1>=b.max_hits then now()+interval '5 minutes' end
  returning updated_at::text as stamp,hits,max_hits,exists(select from rate_limit_buckets where key_hash=$2 and scope=$1 and blocked_until>now()) as blocked`,
-    [a.operation, key, login ? 5 : 40],
+    [a.operation, key, login ? 5 : publicQr ? 90 : 40],
   );
   if (rows[0].blocked || rows[0].hits > rows[0].max_hits)
     throw new AppError('AUTH_RATE_LIMITED', 429, 'Too many attempts. Try again later');

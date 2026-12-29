@@ -4,15 +4,8 @@ import { TableManagementService } from '../application/table-management.service.
 import { readCookie, SESSION_COOKIE } from './cookies.ts';
 
 export function createPublicTableRouter(service: TableManagementService) {
-  const r = Router(),
-    limits = new Map<string, { until: number; count: number }>();
+  const r = Router();
   const publicTable: RequestHandler = async (q, s) => {
-    const now = Date.now(),
-      ip = q.ip ?? 'local';
-    for (const [k, v] of limits) if (v.until <= now) limits.delete(k);
-    const limit = limits.get(ip) ?? { until: now + 60000, count: 0 };
-    limits.set(ip, limit);
-    if (++limit.count > 90) return s.sendStatus(429);
     if (typeof q.params.qr !== 'string') return s.sendStatus(404);
     if (q.route.path === '/public/tables/:qr/menu') {
       return s
