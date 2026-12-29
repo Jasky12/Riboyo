@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, scryptSync } from 'node:crypto';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { AuthService } from '../src/application/auth.service.ts';
 import { createApp } from '../src/http/app.ts';
-import { hashPassword } from '../src/security/password.ts';
+import { setHttpOnlyCookie } from '../src/http/cookies.ts';
+import { hashPassword, needsPasswordRehash, verifyPassword } from '../src/security/password.ts';
 import { MemoryStore } from '../src/store/memory-store.ts';
 
 function randomText(prefix: string): string {
@@ -275,6 +276,52 @@ test('role authorization denies self-escalation and revokes parallel sessions', 
   const changed = await service.changePassword(owner.sessionToken, { currentPassword: ownerPassword, newPassword: randomText('changed-password') });
   assert.ok(changed.sessionToken);
   assert.equal(service.getProfile(secondSession), null);
+});
+
+test('sessions expire after inactivity and production clears cookies securely', async t => {
+  configureSimulation(t, 'test');
+  const store = new MemoryStore();
+  const service = new AuthService(store);
+  const owner = await service.registerOwner({ displayName: randomText('Owner'), email: randomEmail('idle'), password: randomText('idle-password'), companyName: randomText('Company'), branchName: randomText('Branch'), city: 'Santiago' });
+  // Age the persisted session directly in this isolated unit fixture.
+  const sessions = store.listSessionsForCompany(owner.profile.user.companyId as string);
+  assert.equal(sessions.length, 1);
+  store.updateSession(sessions[0].id, { lastSeenAt: new Date(Date.now() - 241 * 60 * 1000).toISOString() });
+  assert.equal(service.getProfile(owner.sessionToken), null);
+  process.env['NODE_ENV'] = 'production';
+  const headers: string[] = [];
+  setHttpOnlyCookie({ append: (_name: string, value: string) => headers.push(value) } as never, 'riboyo_session', 'opaque', 60);
+  assert.match(headers[0], /HttpOnly/);
+  assert.match(headers[0], /SameSite=Lax/);
+  assert.match(headers[0], /Secure/);
+});
+
+test('password hashes are versioned, compatible and upgraded after valid login', async () => {
+  const salt = randomBytes(16);
+  const legacy = ['scrypt', 16384, 8, 1, salt.toString('base64url'), scryptSync('Legacy-password-123!', salt, 64, { N: 16384, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString('base64url')].join('$');
+  assert.equal(await verifyPassword('Legacy-password-123!', legacy), true);
+  assert.equal(needsPasswordRehash(legacy), true);
+  const current = await hashPassword('Current-password-123!');
+  assert.match(current, /^scrypt\$v2\$131072\$8\$1\$/);
+  assert.equal(needsPasswordRehash(current), false);
+  const store = new MemoryStore();
+  const auth = new AuthService(store);
+  const owner = await auth.registerOwner({ displayName: 'Legacy', email: randomEmail('legacy'), password: 'Legacy-password-123!', companyName: 'Legacy Company', branchName: 'Main', city: 'Santiago' });
+  store.updateUser(owner.profile.user.id, { passwordHash: legacy });
+  await auth.login({ email: owner.profile.user.email, password: 'Legacy-password-123!' });
+  assert.equal(needsPasswordRehash(store.getUserById(owner.profile.user.id)!.passwordHash), false);
+});
+
+test('async scrypt bounds admission, expires queued work and returns capacity', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const derive = () => hashPassword(randomText('queue'));
+  const active = [derive(), derive()];
+  const queued = Array.from({length: 8}, () => assert.rejects(derive(), {status: 429, code: 'AUTH_RATE_LIMITED'}));
+  await assert.rejects(derive(), {status: 429});
+  t.mock.timers.tick(10_001);
+  await Promise.all(queued);
+  await Promise.all(active);
+  assert.equal(needsPasswordRehash(await derive()), false);
 });
 
 test('unsafe requests reject non-private origins', async () => {

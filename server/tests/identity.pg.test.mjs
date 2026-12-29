@@ -326,11 +326,45 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   assert.equal(await me(owner.cookie), false, 'reactivation never restores revoked sessions');
   assert(await me(other.cookie), 'an unrelated test company remains isolated and active');
   const session = await api('/auth/login', credentials);
+  await t.test('password work preserves newer concurrent session activity', async () => {
+    const identity = app.locals.identity;
+    const access = { operation: 'getProfile', ip: 'local', session: session.cookie.split('=')[1] };
+    const lastSeen = () => identity.current().sessions[0].lastSeenAt;
+    const updated = await identity.run({ ...access, operation: 'changePassword' }, async () => {
+      const previous = lastSeen();
+      assert.equal(await me(session.cookie), true);
+      const current = await identity.run(access, lastSeen);
+      assert.ok(Date.parse(current) > Date.parse(previous));
+      return current;
+    });
+    assert.equal(await identity.run(access, lastSeen), updated);
+  });
+  await t.test('password work releases the pool and rejects stale authorization', async () => {
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    const identity = app.locals.identity;
+    const pending = identity.run({
+      operation: 'changePassword', ip: 'local', session: session.cookie.split('=')[1],
+    }, async () => {
+      entered.resolve();
+      await resume.promise;
+    });
+    await Promise.race([entered.promise, pending]);
+    try {
+      assert.equal(app.locals.pool.totalCount, app.locals.pool.idleCount);
+      await api('/auth/logout', {}, session.cookie);
+    } finally {
+      resume.resolve();
+    }
+    await assert.rejects(pending, { status: 409 });
+  });
+  const beforeRecovery = await api('/auth/login', credentials);
   const recovery = await api('/auth/recovery/request', { email: credentials.email });
   const newPassword = randomUUID();
   await api('/auth/recovery/confirm', { newPassword }, recovery.cookie);
   await api('/auth/recovery/confirm', { newPassword }, recovery.cookie, 400);
   assert.equal(await me(session.cookie), false);
+  assert.equal(await me(beforeRecovery.cookie), false);
   const fresh = await api('/auth/login', { ...credentials, password: newPassword });
   const finalPassword = randomUUID();
   const changed = await api(
