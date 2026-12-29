@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import { setTenantContext } from '../src/db/tenant-context.ts';
 import { createApp } from '../src/http/app.ts';
 import { createDatabase } from '../src/db/client.ts';
 import { settlementScenario } from './settlement-scenario.ts';
@@ -120,8 +121,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
       const client = await app.locals.pool.connect();
       try {
         await client.query('begin read only');
-        await client.query(`select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true),
-          set_config('app.user_id',$3,true)`, [branch.companyId, branch.id, owner.profile.user.id]);
+        await setTenantContext(client,{cid:branch.companyId,bid:branch.id,uid:owner.profile.user.id});
         const branches = (await client.query('select id,name,status from branches where id=$1',[branch.id])).rows;
         const roles = (await client.query('select id,branch_id,role from role_assignments where user_id=$1 order by id',
           [staff.profile.user.id])).rows;
@@ -234,17 +234,15 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
     const observer=await app.locals.pool.connect();
     try {
       await observer.query('begin read only');
-      await observer.query("select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true)",
-        [branch.companyId,branch.id]);
+      await setTenantContext(observer,{cid:branch.companyId,bid:branch.id});
       const visible=async()=> (await observer.query('select diner_id from cart_drafts')).rows.map(r=>r.diner_id);
       assert.deepEqual(await visible(),[]);
-      await observer.query("select set_config('app.guest_hash',encode(digest($1::text,'sha256'),'hex'),true)",
-        [decodeURIComponent(one.cookie.slice(one.cookie.indexOf('=')+1))]);
+      const guest=createHash('sha256').update(decodeURIComponent(one.cookie.slice(one.cookie.indexOf('=')+1))).digest('hex');
+      await setTenantContext(observer,{cid:branch.companyId,bid:branch.id,guest});
       assert.deepEqual(await visible(),[one.dinerId]);
-      await observer.query("select set_config('app.branch_id',$1,true)",[second.id]);
+      await setTenantContext(observer,{cid:branch.companyId,bid:second.id,guest});
       assert.deepEqual(await visible(),[]);
-      await observer.query("select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true)",
-        [foreign.companyId,foreign.id]);
+      await setTenantContext(observer,{cid:foreign.companyId,bid:foreign.id,guest});
       assert.deepEqual(await visible(),[]);
     } finally {
       await observer.query('rollback');
@@ -477,10 +475,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   const auditClient = await app.locals.pool.connect();
   try {
     await auditClient.query('begin');
-    await auditClient.query(
-      `select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true),set_config('app.user_id',$3,true)`,
-      [branch.companyId, branch.id, owner.profile.user.id],
-    );
+    await setTenantContext(auditClient,{cid:branch.companyId,bid:branch.id,uid:owner.profile.user.id});
     const audit = await auditClient.query(
       `select
         (select count(*) from operational_audit where company_id=$1 and branch_id=$2) as audit_count,

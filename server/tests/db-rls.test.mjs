@@ -2,9 +2,49 @@ import assert from 'node:assert/strict';
 import { randomUUID as id } from 'node:crypto';
 import test from 'node:test';
 import pg from 'pg';
+import { setTenantContext } from '../src/db/tenant-context.ts';
+import { databaseUrlForEnvironment } from '../src/db/client.ts';
+
+test('tenant context is transaction-local across two single-connection pools', async () => {
+  process.env.NODE_ENV = 'test';
+  const connectionString = databaseUrlForEnvironment();
+  const pools = [0,1].map(()=>new pg.Pool({connectionString,max:1,connectionTimeoutMillis:5000}));
+  const scopes=[{cid:id(),bid:id()},{cid:id(),bid:id()}];
+  const pids = new Set();
+  const run = async (pool,scope,mode) => {
+    const client=await pool.connect();
+    try {
+      const {rows:[base]}=await client.query(`select pg_backend_pid() as pid, current_database() as db,
+        current_user as login, rolsuper or rolbypassrls as unsafe, riboyo_company_context() as company,
+        riboyo_branch_context() as branch, nullif(current_setting('app.scope_mac',true),'') is null as clean
+        from pg_roles where rolname=current_user`);
+      pids.add(base.pid);
+      assert.deepEqual({...base,pid:0},{pid:0,db:'riboyo_test',login:'riboyo_test_login',unsafe:false,company:null,branch:null,clean:true});
+      await client.query('begin');
+      await setTenantContext(client,scope);
+      const read=async()=> (await client.query('select riboyo_company_context() as cid,riboyo_branch_context() as bid')).rows[0];
+      assert.deepEqual(await read(),scope);
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.deepEqual(await read(),scope);
+      if(mode===2) await assert.rejects(client.query('select 1/0'),{code:'22012'});
+      await client.query(mode===0?'commit':'rollback');
+      assert.deepEqual(await read(),{cid:null,bid:null});
+    } finally {
+      if (client.getTransactionStatus?.() === 'E' || client.getTransactionStatus?.() === 'T') await client.query('rollback');
+      client.release();
+    }
+  };
+  try {
+    for(let round=0;round<6;round++)
+      await Promise.all(pools.map((p,i)=>run(p,scopes[(i+round)%2],round%3)));
+    assert.equal(pids.size,2);
+    for(const p of pools) assert.equal(p.idleCount,1);
+  } finally { await Promise.all(pools.map(p=>p.end())); }
+});
 
 test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by company and branch', async () => {
-  const connectionString = process.env.RIBOYO_TEST_DATABASE_URL;
+  process.env.NODE_ENV = 'test';
+  const connectionString = databaseUrlForEnvironment();
   assert.ok(connectionString, 'Set RIBOYO_TEST_DATABASE_URL for the local integration test');
   const client = new pg.Client({
     connectionString,
@@ -50,11 +90,10 @@ test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by compa
       }));
       const companySession = id();
       const [a, b, x] = rows;
-      const ctx = (company = '', branch = '') =>
-        q("select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true)", [
-          company,
-          branch,
-        ]);
+      const ctx = (cid = '', bid = '') => setTenantContext(client,{cid,bid});
+      const migrated = (await q("select 1 from schema_migrations where version='0008_tenant_integrity'")).rowCount === 1;
+      const bound = (await q("select 1 from schema_migrations where version='0009_scope_consistency'")).rowCount === 1;
+      if (process.env.RIBOYO_TEST_ISOLATED === '1') assert.ok(migrated && bound);
       const ids = (t) => [
         ...new Set(rows.map((r) => r[t]).concat(t === 'auth_sessions' ? [companySession] : [])),
       ];
@@ -70,9 +109,10 @@ test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by compa
           diners: d,
           auth_sessions: k,
         } = r;
-        await ctx(c, h);
+        await ctx(c);
         if (r !== b) await q("insert into companies(id,name,slug) values($1,'RLS',$2)", [c, c]);
         await q("insert into branches(id,company_id,name,slug) values($1,$2,'RLS',$3)", [h, c, h]);
+        await ctx(c, h);
         await q(
           "insert into users(id,company_id,email,display_name,password_hash) values($1,$2,$3,'RLS','disabled')",
           [u, c, u + '@example.invalid'],
@@ -127,7 +167,7 @@ test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by compa
           const found = (await q('select id from ' + t + ' where id=any($1::uuid[])', [ids(t)])).rows.map(
             (r) => r.id,
           );
-          const want = !h && catalog.includes(t) ? [] : expected.map((r) => r[t]);
+          const want = !h && (catalog.includes(t) || (migrated && t !== 'auth_sessions')) ? [] : expected.map((r) => r[t]);
           if (t === 'auth_sessions' && c === a.companies && !h) want.push(companySession);
           assert.deepEqual(found.sort(), want.sort());
         }
@@ -135,16 +175,17 @@ test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by compa
 
       await ctx(a.companies, a.branches);
 
-      const deny = async (sql, p) => {
+      const deny = async (sql, p, code='42501') => {
         await q('savepoint probe');
         try {
-          await assert.rejects(q(sql, p), { code: '42501' });
+          await assert.rejects(q(sql, p), { code });
         } finally {
           await q('rollback to probe');
         }
       };
       for (const t of targets) {
-        const patch = t === 'auth_sessions' ? 'last_seen_at=now()' : 'id=id';
+        const field = {auth_sessions:'last_seen_at',diners:'nickname',dining_tables:'capacity'}[t] ?? 'name';
+        const patch = field+'='+field;
         assert.equal(
           (await q('update ' + t + ' set ' + patch + ' where id=any($1::uuid[])', [ids(t)])).rowCount,
           1,
@@ -179,6 +220,52 @@ test('Riboyo RLS isolates catalog, tables, sectors, diners and sessions by compa
         await deny('update auth_sessions set branch_id=$1 where id=$2', [r.branches, a.auth_sessions]);
       }
       await deny('update auth_sessions set user_id=$1 where id=$2', [x.users, a.auth_sessions]);
+      if (bound) {
+        await q("insert into role_assignments(user_id,company_id,branch_id,role) values($1,$2,$3,'waiter')",[a.users,A,a.branches]);
+        for (const [uid,cid,bid,visible] of [[a.users,A,a.branches,1],[a.users,A,b.branches,0],
+            [x.users,A,a.branches,0],[a.users,B,x.branches,0],[null,A,x.branches,0]]) {
+          await setTenantContext(client,{uid,cid,bid});
+          assert.equal((await q('select id from menus')).rowCount,visible);
+          assert.equal((await q('select id from companies')).rowCount,visible);
+        }
+        await ctx(A,a.branches);
+        await deny('update menus set company_id=company_id where id=$1',[a.menus]);
+      }
+      if (migrated) {
+        const bill = id();
+        await q("insert into bills(id,visit_id,currency_code) values($1,$2,'CLP')",[bill,a.dining_visits]);
+        const payment = "insert into payments(bill_id,diner_id,amount_minor,method,idempotency_key) values($1,$2,1,'cash',$3)";
+        const order = "insert into orders(company_id,branch_id,visit_id,diner_id,currency_code,total_minor,idempotency_key) values($1,$2,$3,$4,'CLP',1,$5)";
+        await q(payment,[bill,a.diners,id()]);
+        await q(order,[A,a.branches,a.dining_visits,a.diners,id()]);
+        for (const r of [b,x]) {
+          await deny(payment,[bill,r.diners,id()]);
+          await deny(order,[A,a.branches,r.dining_visits,r.diners,id()],'23503');
+          await deny(order,[A,a.branches,a.dining_visits,r.diners,id()],'23503');
+          await deny("insert into service_calls(company_id,branch_id,table_id,visit_id,kind) values($1,$2,$3,$4,'waiter')",
+            [A,a.branches,a.dining_tables,r.dining_visits],'23503');
+          assert.equal((await q('delete from menus where id=$1',[r.menus])).rowCount,0);
+          assert.equal((await q('update menus set name=$1 where id=$2',['Denied',r.menus])).rowCount,0);
+          await ctx(r.companies,r.branches);
+          assert.deepEqual((await q('select name from menus where id=$1',[r.menus])).rows,[{name:'M'}]);
+          assert.equal((await q('select id from bills where id=$1',[bill])).rowCount,0);
+          assert.equal((await q('select id from payments where bill_id=$1',[bill])).rowCount,0);
+          await ctx(A,a.branches);
+        }
+        await deny('update payments set amount_minor=2 where bill_id=$1',[bill]);
+        await deny('delete from operational_audit where visit_id=$1',[a.dining_visits]);
+        await deny('delete from orders where visit_id=$1',[a.dining_visits]);
+        assert.deepEqual((await q('select amount_minor::int as amount from payments where bill_id=$1',[bill])).rows,[{amount:1}]);
+        assert.equal((await q('select id from orders where visit_id=$1',[a.dining_visits])).rowCount,1);
+        for (const [key,value] of [['company_id',B],['branch_id',b.branches],['branch_id','invalid'],
+          ['user_id',x.users],['role_codes','["owner"]'],['guest_hash',id()],['session_hash',id()]]) {
+          await q("select set_config($1,$2,true)",['app.'+key,value]);
+          assert.equal((await q('select riboyo_valid_scope() as valid')).rows[0].valid,false);
+          assert.equal((await q('select id from menus')).rowCount,0);
+          await deny("insert into menus(company_id,branch_id,name) values($1,$2,'invalid')",[A,a.branches]);
+          await ctx(A,a.branches);
+        }
+      }
       await deny('update auth_sessions set branch_id=null where id=$1', [a.auth_sessions]);
       await ctx(a.companies);
       await deny('update auth_sessions set branch_id=$1 where id=$2', [x.branches, a.auth_sessions]);

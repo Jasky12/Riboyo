@@ -2,6 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PostgresIdentity } from '../src/repositories/postgres-identity.ts';
 import { AppError } from '../src/domain/errors.ts';
+import { randomUUID } from 'node:crypto';
+
+import { issuerForEnvironment } from '../src/db/issuer.ts';
+
+process.env.NODE_ENV = 'test';
+process.env.RIBOYO_TEST_ADMIN_ISSUER = randomUUID();
+
+test('issuer selection never falls back across environments', () => {
+  const keys = { RIBOYO_TEST_ADMIN_ISSUER: 'test', RIBOYO_DEV_ADMIN_ISSUER: 'dev', RIBOYO_ADMIN_ISSUER: 'prod' };
+  assert.equal(issuerForEnvironment(keys), 'dev');
+  for (const [mode, expected] of [['development','dev'],['test','test'],['production','prod'],['other',undefined]]) {
+    assert.equal(issuerForEnvironment({ ...keys, NODE_ENV: mode }), expected);
+  }
+  assert.equal(issuerForEnvironment({ NODE_ENV: 'test', RIBOYO_ADMIN_ISSUER: 'prod' }), undefined);
+  assert.equal(issuerForEnvironment({ NODE_ENV: 'development', RIBOYO_TEST_ADMIN_ISSUER: 'test' }), undefined);
+});
 
 for (const failure of ['none', 'ROLLBACK', 'DISCARD ALL']) {
   test('sector conflict releases the client once, cleanup failure: ' + failure, async () => {
@@ -10,6 +26,7 @@ for (const failure of ['none', 'ROLLBACK', 'DISCARD ALL']) {
     const client = {
       async query(sql) {
         statements.push(sql);
+        if (sql.includes('txid_current()')) return {rows:[{ db:'riboyo_test', pid:1, xid:'1' }]};
         if (sql === failure) throw new Error('simulated database failure');
         if (sql.includes('from pg_roles')) return { rows: [{ invalid: false }] };
         if (sql.includes('from riboyo_identity')) return { rows: [
