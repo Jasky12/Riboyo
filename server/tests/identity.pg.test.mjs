@@ -115,6 +115,58 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   }
   await api('/owner/branches',{name:'Denied',city:'Santiago'},staff.cookie,403);
   await api('/owner/staff/'+staff.profile.user.id+'/assignments',{assignments},staff.cookie,403,'PATCH');
+  await t.test('C04 rejected requests preserve branch, assignments and audit under tenant RLS', async () => {
+    const snapshot = async () => {
+      const client = await app.locals.pool.connect();
+      try {
+        await client.query('begin read only');
+        await client.query(`select set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true),
+          set_config('app.user_id',$3,true)`, [branch.companyId, branch.id, owner.profile.user.id]);
+        const branches = (await client.query('select id,name,status from branches where id=$1',[branch.id])).rows;
+        const roles = (await client.query('select id,branch_id,role from role_assignments where user_id=$1 order by id',
+          [staff.profile.user.id])).rows;
+        const events = (await client.query('select id from audit_events where company_id=$1 order by id',[branch.companyId])).rows;
+        assert.equal(branches.length, 1);
+        assert.ok(roles.length && events.length);
+        return { branches, roles, events };
+      } finally {
+        await client.query('rollback');
+        client.release();
+      }
+    };
+    const before = await snapshot();
+    const path = '/owner/branches/' + branch.id;
+    await api(path, { name: 'Denied' }, '', 401, 'PATCH');
+    await api(path, { name: 'Denied' }, staff.cookie, 403, 'PATCH');
+    await api(path, { name: 'Denied' }, other.cookie, 404, 'PATCH');
+    await api(path, { name: 'Denied', companyId: foreign.companyId }, owner.cookie, 400, 'PATCH');
+    await api('/auth/roles', { targetUserId: staff.profile.user.id, role: 'waiter', branchId: branch.id }, staff.cookie, 403);
+    assert.deepEqual(await snapshot(), before);
+  });
+  await t.test('C04 manager can only edit local employee assignments', async () => {
+    const hire = async assignments => {
+      const { invitation } = await invite(assignments);
+      return api('/owner/invitations/accept', { token: invitation.token, displayName: 'C04 QA', password: randomUUID() }, '', 201);
+    };
+    const manager = await hire([{branchId:branch.id,role:'branch_admin',actions:['read','update']}]);
+    const member = await hire([{branchId:branch.id,role:'waiter'},{branchId:second.id,role:'bar'}]);
+    const outside = await hire([{branchId:second.id,role:'waiter'}]);
+    const path = '/owner/staff/' + member.profile.user.id;
+    const patch = { assignments:[{branchId:branch.id,role:'kitchen'}] };
+    await api(path+'/status', {status:'disabled'}, manager.cookie, 403, 'PATCH');
+    assert.equal(await me(member.cookie), true);
+    await api('/owner/staff/'+outside.profile.user.id+'/assignments', patch, manager.cookie, 404, 'PATCH');
+    const pending = (await invite([{branchId:branch.id,role:'branch_admin'}])).invitation;
+    await api('/owner/invitations/'+pending.id, undefined, manager.cookie, 403, 'DELETE');
+    const {staff: edited} = await api(path+'/assignments', patch, manager.cookie, 200, 'PATCH');
+    assert.deepEqual(edited.assignments.map(a=>a.branchId),[branch.id]);
+    assert.equal(await me(member.cookie), false);
+    const state = await api('/owner/dashboard', undefined, owner.cookie);
+    assert.ok(state.invitations.some(i=>i.id===pending.id));
+    const rolesOf = actor => state.staff.find(s=>s.user.id===actor.profile.user.id).assignments.map(a=>a.role).sort();
+    assert.deepEqual(rolesOf(member),['bar','kitchen']);
+    assert.deepEqual(rolesOf(outside),['waiter']);
+  });
   const { sector } = await api(
     '/owner/tables/sectors',
     { name: 'Sala', branchId: branch.id },
