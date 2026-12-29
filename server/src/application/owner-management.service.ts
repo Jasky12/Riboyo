@@ -165,6 +165,8 @@ export class OwnerManagementService {
     const companyId = context.user.companyId as string;
     const invitation = this.store.getInvitation(invitationId);
     if (!invitation || invitation.companyId !== companyId || invitation.acceptedAt || invitation.revokedAt) this.notFound();
+    if (!context.roleCodes.includes('owner') && invitation.assignments.some(a => a.role === 'branch_admin'))
+      throw new AppError('AUTH_FORBIDDEN', 403, 'Manager invitations require an owner');
     this.assertManagedBranches(context, invitation.assignments.map((assignment) => assignment.branchId), 'update');
     this.store.updateInvitation(invitation.id, { revokedAt: new Date().toISOString() });
     this.audit(context.user.id, companyId, 'staff.access_updated');
@@ -212,11 +214,13 @@ export class OwnerManagementService {
       : new Set(this.auth.branchesForContext(context).filter((branch) => this.auth.canPerformBranchAction(context, branch.id, 'update')).map((branch) => branch.id));
     const existing = targetAssignments.filter((item) =>
       item.companyId === companyId && item.branchId && managedBranches.has(item.branchId) && this.store.getBranch(item.branchId)?.status === 'active');
+    if (!context.roleCodes.includes('owner') && !existing.length) this.notFound();
     this.assertManagedBranches(context, assignments.map((assignment) => assignment.branchId), 'update');
     for (const assignment of existing) this.store.deleteRoleAssignment(assignment.id);
     for (const assignment of assignments) this.store.createRoleAssignment({ userId: targetUserId, companyId, branchId: assignment.branchId, role: assignment.role, actions: assignment.actions });
     this.audit(context.user.id, companyId, 'staff.access_updated');
-    return this.staffForCompany(companyId).find((item) => item.user.id === targetUserId) ?? { user: toPublicUser(target), assignments: [] };
+    const staff = this.staffForCompany(companyId).find((item) => item.user.id === targetUserId);
+    return { user: toPublicUser(target), assignments: staff?.assignments.filter(a => managedBranches.has(a.branchId)) ?? [] };
   }
 
   setStaffStatus(sessionToken: string | undefined, targetUserId: string, status: unknown): PublicUser {
@@ -226,8 +230,10 @@ export class OwnerManagementService {
     const target = this.store.getUserById(targetUserId);
     const targetAssignments = this.store.getRoleAssignmentsForUser(targetUserId);
     if (!target || target.companyId !== companyId || targetAssignments.some((item) => item.role === 'owner' || item.role === 'super_admin')) this.notFound();
-    if (!context.roleCodes.includes('owner') && (targetAssignments.some((item) => item.role === 'branch_admin') ||
-      !targetAssignments.some((item) => item.branchId && this.auth.canPerformBranchAction(context, item.branchId, 'update')))) {
+    // Status affects the entire account, including assignments outside the current branch.
+    if (!context.roleCodes.includes('owner') && (!targetAssignments.length ||
+      targetAssignments.some(item => item.role === 'branch_admin' || !item.branchId ||
+        !this.auth.canPerformBranchAction(context, item.branchId, 'update')))) {
       throw new AppError('PRIVILEGE_ESCALATION_DENIED', 403, 'The employee is outside the delegated branches');
     }
     const updated = this.store.updateUser(target.id, { status });
