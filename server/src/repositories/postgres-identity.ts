@@ -1,3 +1,4 @@
+import { issuerForEnvironment } from '../db/issuer.ts';
 import type { PostgresOperationalRepository } from './postgres-operational.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
@@ -7,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import type { Pool, PoolClient } from 'pg';
 import { AppError } from '../domain/errors.ts';
 import type { IdentityRows } from './identity.repository.ts';
+import { setTenantContext } from '../db/tenant-context.ts';
 
 export interface Access {
   operation: string;
@@ -16,6 +18,7 @@ export interface Access {
   invitation?: string;
   ip: string;
   qr?: string;
+  dinerSession?: string;
   operational?: boolean;
   branch?: unknown;
   guest?: { companyId: string; branchId: string; assignedUserId?: string | null };
@@ -87,12 +90,8 @@ async function resolve(c: PoolClient, a: Access): Promise<Principal> {
   return p ?? { uid: null, cid: a.guest?.companyId ?? null, bid: a.guest?.branchId ?? null, roles: [] };
 }
 
-async function context(c: PoolClient, p: Principal, session: string, branch: string | null) {
-  await c.query(
-    `select set_config('app.user_id',$1,true),set_config('app.company_id',$2,true),
- set_config('app.branch_id',$3,true),set_config('app.role_codes',$4,true),set_config('app.session_hash',$5,true)`,
-    [p.uid ?? '', p.cid ?? '', branch ?? '', JSON.stringify(p.roles), session],
-  );
+async function context(c: PoolClient, p: Principal, session: string, branch: string | null, guest = '') {
+  await setTenantContext(c, { ...p, session, bid: branch, guest });
 }
 
 async function load(c: PoolClient, p: Principal, a: Access): Promise<IdentityRows> {
@@ -244,7 +243,7 @@ async function rate(c: PoolClient, a: Access) {
   )
     return;
   const key = hash(a.ip + '|' + (login ? (a.email ?? '') : a.operation === 'changePassword' ? hash(a.session) : ''));
-  await c.query("select set_config('app.rate_key',$1,true)", [key]);
+  await setTenantContext(c, {rate:key});
   const { rows } = await c.query(
     `insert into rate_limit_buckets as b(scope,key_hash,window_start,hits,max_hits)
  values($1,$2,date_bin('5 minutes',now(),timestamptz '2000-01-01 UTC'),1,$3)
@@ -317,6 +316,7 @@ export class PostgresIdentity {
       if (access.rows[0].invalid)
         throw new AppError('DATABASE_ROLE_INVALID', 503, 'Application role required');
       const limitKey = phase === 'write' ? undefined : await rate(c, a);
+      if (!limitKey) await setTenantContext(c, {});
       if (a.qr !== undefined) {
         a.guest = (await c.query('select * from riboyo_qr_scope($1)', [a.qr])).rows[0];
         if (!a.guest) throw new AppError('RESOURCE_NOT_FOUND', 404, 'Unavailable');
@@ -327,8 +327,8 @@ export class PostgresIdentity {
         throw new AppError('AUTH_FORBIDDEN', 403, 'Super Admin access is required');
       }
       if (p.uid && !p.cid && ['login', 'changePassword'].includes(a.operation)) {
-        const issuer = process.env['RIBOYO_ADMIN_ISSUER'];
-        if (!issuer)
+        const issuer = issuerForEnvironment();
+        if (!issuer || issuer.length < 32)
           throw new AppError('DATABASE_UNAVAILABLE', 503, 'Global session issuer is not configured');
         await c.query("select set_config('app.issuer',$1,true)", [issuer]);
       }
@@ -364,7 +364,8 @@ export class PostgresIdentity {
             throw new AppError('AUTH_FORBIDDEN', 403, 'Branch access denied');
           const roles = rows.roleAssignments.filter(r => r.userId === p.uid && r.companyId === p.cid &&
             (r.role === 'owner' || r.branchId === branch.id)).map(r => r.role);
-          await context(c, { ...p, roles: a.guest ? [] : roles }, proof, branch.id);
+          await context(c, { ...p, roles: a.guest ? [] : roles }, proof, branch.id,
+            a.guest && a.dinerSession ? hash(a.dinerSession) : '');
           result = await this.operational.run(c, invoke);
         } else result = await invoke();
       } catch (e) {
@@ -384,7 +385,7 @@ export class PostgresIdentity {
       if (ticket && a.operation === 'login') {
         // Do not clear failures reserved after this attempt.
         const { key, stamp } = ticket;
-        await c.query("select set_config('app.rate_key',$1,true)", [key]);
+        await setTenantContext(c, {rate:key});
         await c.query(
           "update rate_limit_buckets set hits=0,blocked_until=null where scope='login' and key_hash=$1 and updated_at=$2::timestamptz",
           [key, stamp],

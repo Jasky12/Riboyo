@@ -184,7 +184,7 @@ async function persistLedgers(c: PoolClient, store: MemoryStore, data: Operation
   }
 }
 
-export async function persist(c: PoolClient, before: Operational, data: Operational) {
+export async function persist(c: PoolClient, before: Operational, data: Operational, runtimeStore?: MemoryStore) {
   for (const key of keys) {
     const relation = relations[key];
     const previous = new Map(before[key].map((x) => [x.id, x] as const));
@@ -214,7 +214,6 @@ export async function persist(c: PoolClient, before: Operational, data: Operatio
       if (!ids.has(item.id)) await c.query('delete from ' + relations[key] + ' where id=$1', [item.id]);
   }
   await persistOrders(c, before.orders ?? [], data.orders ?? []);
-  const runtimeStore = (c as any).__riboyoStore as MemoryStore | undefined;
   if (runtimeStore) await persistLedgers(c, runtimeStore, data);
   for (const order of data.orders ?? []) {
     const old = (before.orders ?? []).find((item) => item.id === order.id);
@@ -260,7 +259,7 @@ export class PostgresOperationalRepository {
   async cart(scope:{companyId:string;branchId:string;visitId:string;dinerId:string},session:string,
     change?:{version:string;lines:unknown[];note:string}) {
     const c=this.client();
-    await c.query("select set_config('app.guest_hash',$1,true)",[createHash('sha256').update(session).digest('hex')]);
+    if (!session) throw new AppError('AUTH_FORBIDDEN',403,'Guest session required');
     if(!change){
       await c.query(`insert into cart_drafts(company_id,branch_id,visit_id,diner_id)
         values($1,$2,$3,$4) on conflict(diner_id) do nothing`,
@@ -320,18 +319,13 @@ export class PostgresOperationalRepository {
       await client.query('select id from dining_visits where company_id=riboyo_company_context() and branch_id=riboyo_branch_context() and status=\'active\' and ended_at is null for update');
       const before = await read(client);
       const data = structuredClone(before);
-      (client as any).__riboyoStore = this.store;
       const accounts = new Map<string, import('../application/accounts.ts').Ledger>();
-      try {
-        return await this.store.runOperationalTransaction(data, accounts, async () => {
-          await loadLedgers(client, this.store, data);
-          const result = await work();
-          await persist(client, before, data);
-          return result;
-        });
-      } catch (error) {
-        throw error;
-      }
+      return this.store.runOperationalTransaction(data, accounts, async () => {
+        await loadLedgers(client, this.store, data);
+        const result = await work();
+        await persist(client, before, data, this.store);
+        return result;
+      });
     });
   }
 }

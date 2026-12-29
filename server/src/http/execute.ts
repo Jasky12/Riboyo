@@ -25,6 +25,7 @@ export async function execute<T>(req: Request, operation: string, work: () => T 
       email: typeof email === 'string' ? email.trim().toLowerCase() : undefined,
       invitation: typeof invitation === 'string' ? invitation.trim() : undefined,
       qr: typeof qr === 'string' ? qr : undefined,
+      dinerSession: typeof qr === 'string' ? readCookie(req, 'rb_guest') : undefined,
       operational: req.res?.locals.operational === true,
       branch: scope.branch,
     },

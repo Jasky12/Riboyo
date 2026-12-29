@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createDatabase } from './client.ts';
+import { setTenantContext } from './tenant-context.ts';
 import { seedData } from '../fixtures/seed.js';
 import { persist, type Operational } from '../repositories/postgres-operational.ts';
 
@@ -18,10 +19,8 @@ const { pool } = createDatabase();
 const c = await pool.connect();
 try {
   await c.query('begin');
-  await c.query(
-    "select pg_advisory_xact_lock(hashtextextended($1,0)),set_config('app.company_id',$1,true),set_config('app.branch_id',$2,true)",
-    [links.company_001, links.branch_001],
-  );
+  await c.query("select pg_advisory_xact_lock(hashtextextended($1,0))", [links.company_001]);
+  await setTenantContext(c, {cid:links.company_001,bid:links.branch_001});
   const existing = await c.query(
     'select id from menus union all select id from menu_categories union all select id from sectors union all select id from dining_tables',
   );
