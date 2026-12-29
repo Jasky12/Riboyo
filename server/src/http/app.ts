@@ -1,4 +1,5 @@
 import { AuthService } from '../application/auth.service.ts';
+import { endpointGate } from './endpoint-policy.ts';
 import { createDatabase } from '../db/client.ts';
 import { PostgresIdentity } from '../repositories/postgres-identity.ts';
 import { IdentityRepository } from '../repositories/identity.repository.ts';
@@ -73,6 +74,7 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
     });
   }
   app.locals.testMemory = options.testMemory === true;
+  app.locals.auth = authService;
   app.locals.identity = pg;
   app.locals.pool = database?.pool;
   app.locals.operational = pg?.operational;
@@ -98,6 +100,7 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   app.patch('/api/owner/menu/products/:productId', productJson);
   app.use(express.json({ limit: '16kb' }));
   app.use(requestOriginGuard);
+  app.use('/api', endpointGate());
   app.use('/api', createApiRouter(service, authService));
   app.use('/api', createAuthRouter(authService));
   app.use('/api', createOwnerRouter(ownerService));

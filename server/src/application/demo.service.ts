@@ -10,8 +10,13 @@ export class DemoService {
     this.repository = repository;
   }
 
-  getState(): DemoState {
-    return this.repository.getState();
+  getState(companyId?: string): DemoState {
+    const state = this.repository.getState();
+    if (companyId === undefined) return state;
+    const company = this.repository.getCompany(companyId);
+    if (!company) throw new AppError('RESOURCE_NOT_FOUND', 404, 'Company unavailable');
+    return { company, branches: state.branches.filter(b => b.companyId === companyId),
+      probes: state.probes.filter(p => p.companyId === companyId) };
   }
 
   createProbe(input: unknown): Probe {

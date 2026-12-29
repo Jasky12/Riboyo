@@ -19,7 +19,10 @@ export function createApiRouter(service: DemoService, authService?: AuthService)
 
   router.get('/demo/state', technicalOnlyGuard, async (request, response) => {
     response.locals.operational = true;
-    response.json(await execute(request, 'technicalState', () => service.getState()));
+    response.json(await execute(request, 'technicalState', () => {
+      const context = request.app.locals.auth.requireContext(readCookie(request, SESSION_COOKIE));
+      return service.getState(context.user.companyId);
+    }));
   });
 
   router.post('/demo/probes', technicalOnlyGuard, async (request, response) => {

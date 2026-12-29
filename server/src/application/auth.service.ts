@@ -342,20 +342,20 @@ export class AuthService {
     if (!context.roleCodes.includes('super_admin')) throw new AppError('AUTH_FORBIDDEN', 403, 'Super Admin access is required');
   }
 
-  requireContext(sessionToken: string | undefined): AuthContext {
+  requireContext(sessionToken: string | undefined, touch = true): AuthContext {
     if (!sessionToken) throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     const session = this.store.getSessionByTokenHash(hashToken(sessionToken));
     const now = Date.now();
     const expiresAt = session ? Date.parse(session.expiresAt) : NaN;
     const lastSeenAt = session ? Date.parse(session.lastSeenAt) : NaN;
     if (!session || !Number.isFinite(expiresAt) || expiresAt <= now || !Number.isFinite(lastSeenAt) || lastSeenAt + SESSION_IDLE_TTL_MS <= now) {
-      if (session) this.store.deleteSession(session.id);
+      if (session && touch) this.store.deleteSession(session.id);
       throw new AppError('AUTH_UNAUTHENTICATED', 401, 'Authentication is required');
     }
     const user = this.store.getUserById(session.userId);
     const company = user?.companyId ? this.store.getCompany(user.companyId) : undefined;
     if (!user || user.status !== 'active' || (company && company.status !== 'active') || user.sessionVersion !== session.sessionVersion || !user.emailVerifiedAt) {
-      this.store.deleteSession(session.id);
+      if (touch) this.store.deleteSession(session.id);
       throw new AppError('AUTH_SESSION_REVOKED', 401, 'The session is no longer valid');
     }
     const roles = this.activeRoles(user.id);
@@ -363,6 +363,8 @@ export class AuthService {
     const permissions = permissionsForRoles(roleCodes);
     const branchPermissions = this.branchPermissionsForRoles(roleCodes, roles);
     const sole = this.store.persistent ? this.defaultBranchForUser(user) : null;
+    if (!touch) return { user, session: sole ? { ...session, activeBranchId: sole } : session,
+      roles, roleCodes, permissions, branchPermissions };
     if (sole && session.activeBranchId !== sole) {
       const updated = this.store.updateSession(session.id, {activeBranchId: sole, lastSeenAt: new Date().toISOString()});
       return { user, session: updated, roles, roleCodes, permissions, branchPermissions };

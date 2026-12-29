@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/http/app.ts';
@@ -15,10 +16,18 @@ test('HTTP health and shared demo routes respond with JSON', async () => {
     assert.equal(healthResponse.status, 200);
     assert.equal(health.status, 'ok');
 
+    const registration = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: randomUUID() + '@example.test', password: randomUUID(),
+        displayName: 'QA', companyName: 'QA Technical', branchName: 'Centro', city: 'Santiago' }),
+    });
+    assert.equal(registration.status, 201);
+    const cookie = registration.headers.getSetCookie()[0].split(';')[0];
+    const { profile } = await registration.json();
     const invalidResponse = await fetch(`${baseUrl}/api/demo/probes`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-riboyo-technical': '1' },
-      body: JSON.stringify({ label: '', branchId: 'branch_001' }),
+      headers: { cookie, 'content-type': 'application/json', 'x-riboyo-technical': '1' },
+      body: JSON.stringify({ label: '', branchId: profile.activeBranchId }),
     });
     const invalidBody = (await invalidResponse.json()) as { error: { code: string } };
     assert.equal(invalidResponse.status, 400);
