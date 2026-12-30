@@ -259,9 +259,57 @@ function stationField(value: unknown): 'kitchen' | 'bar' { if (value === undefin
 function imageField(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.length > 2_500_000) throw new AppError('INVALID_FIELD', 400, 'imageUrl is invalid or too large', { field: 'imageUrl' });
-  if (value.startsWith('data:') && !/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value)) throw new AppError('INVALID_FIELD', 400, 'imageUrl must be a PNG, JPEG or WebP image', { field: 'imageUrl' });
+  if (value.startsWith('data:')) {
+    const match = value.match(/^data:image\/(png|jpeg|webp);base64,([a-z0-9+/=]+)$/i);
+    if (!match) throw new AppError('INVALID_FIELD', 400, 'imageUrl must be a PNG, JPEG or WebP image', { field: 'imageUrl' });
+    const bytes = Buffer.from(match[2], 'base64');
+    const valid = match[1].toLowerCase() === 'png'
+      ? bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      : match[1].toLowerCase() === 'jpeg'
+        ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+        : bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (bytes.length > 2_000_000 || !valid) throw new AppError('INVALID_FIELD', 400, 'imageUrl contents do not match its declared format', { field: 'imageUrl' });
+    const dimensions = imageDimensions(match[1].toLowerCase(), bytes);
+    if (!dimensions || !Number.isInteger(dimensions.width) || !Number.isInteger(dimensions.height) || dimensions.width < 1 || dimensions.height < 1 || dimensions.width > 8192 || dimensions.height > 8192 || dimensions.width * dimensions.height > 16_777_216)
+      throw new AppError('INVALID_FIELD', 400, 'imageUrl dimensions are invalid or too large', { field: 'imageUrl' });
+  }
+  if (value.startsWith('/') && (value.includes('\\') || value.split('/').some(part => part === '..'))) throw new AppError('INVALID_FIELD', 400, 'imageUrl path is invalid', { field: 'imageUrl' });
   if (!value.startsWith('/') && !value.startsWith('data:image/')) throw new AppError('INVALID_FIELD', 400, 'imageUrl must be a local image path', { field: 'imageUrl' });
   return value;
+}
+function imageDimensions(format: string, bytes: Buffer): { width: number; height: number } | null {
+  if (format === 'png') {
+    if (bytes.length < 24 || bytes.toString('ascii', 12, 16) !== 'IHDR') return null;
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  }
+  if (format === 'webp') {
+    if (bytes.length < 24 || bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') return null;
+    if (bytes.toString('ascii', 12, 16) === 'VP8X' && bytes.length >= 30) return { width: 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16), height: 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16) };
+    if (bytes.toString('ascii', 12, 16) === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2f) {
+      return { width: 1 + ((bytes[21] | (bytes[22] << 8)) & 0x3fff), height: 1 + (((bytes[22] >> 6) | (bytes[23] << 2) | (bytes[24] << 10)) & 0x3fff) };
+    }
+    if (bytes.toString('ascii', 12, 16) === 'VP8 ' && bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+      return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+    }
+    return null;
+  }
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 3 < bytes.length) {
+    if (bytes[offset] !== 0xff) return null;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xd8 || marker === 0xd9) continue;
+    if (offset + 1 >= bytes.length) return null;
+    const length = bytes.readUInt16BE(offset);
+    if (length < 2 || offset + length > bytes.length) return null;
+    if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+      if (length < 7) return null;
+      return { width: bytes.readUInt16BE(offset + 5), height: bytes.readUInt16BE(offset + 3) };
+    }
+    offset += length;
+  }
+  return null;
 }
 function allergensField(value: unknown): string[] { if (value === undefined || value === null) return []; if (!Array.isArray(value) || value.length > ALLERGEN_LIMIT || value.some((item) => typeof item !== 'string' || item.trim().length === 0 || item.trim().length > 40)) throw new AppError('INVALID_FIELD', 400, 'allergens are invalid', { field: 'allergens' }); return [...new Set(value.map((item) => (item as string).trim().toLocaleLowerCase()))]; }
 function translationsField(value: unknown): Partial<Record<LocaleCode, { name: string; description: string }>> {
