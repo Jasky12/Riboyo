@@ -35,6 +35,8 @@ test('C04 Express inventory and HTTP authorization matrix', async t => {
   await once(server, 'listening');
   t.after(() => server.close());
   const origin = 'http://127.0.0.1:' + server.address().port;
+  process.env.RIBOYO_ALLOWED_ORIGINS = origin;
+  t.after(() => delete process.env.RIBOYO_ALLOWED_ORIGINS);
   // Exercise permitted decisions without committing 100 business operations.
   // The isolated listener uses the same session store, middleware and execution guard.
   const boundary = express();

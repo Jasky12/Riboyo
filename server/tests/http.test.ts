@@ -15,6 +15,13 @@ test('HTTP health and shared demo routes respond with JSON', async () => {
     const health = (await healthResponse.json()) as { status: string };
     assert.equal(healthResponse.status, 200);
     assert.equal(health.status, 'ok');
+    assert.equal(healthResponse.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(healthResponse.headers.get('x-frame-options'), 'DENY');
+    assert.equal(healthResponse.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    const cors = await fetch(`${baseUrl}/api/health`, { headers: { origin: 'http://127.0.0.1:54624' } });
+    assert.equal(cors.headers.get('access-control-allow-origin'), 'http://127.0.0.1:54624');
+    const deniedPreflight = await fetch(`${baseUrl}/api/health`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } });
+    assert.equal(deniedPreflight.status, 403);
 
     const registration = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST', headers: { 'content-type': 'application/json' },

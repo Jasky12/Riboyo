@@ -25,6 +25,7 @@ import { seedData, testSeedData } from '../fixtures/seed.js';
 import { WaiterService } from '../application/waiter.service.ts';
 import { createWaiterRouter } from './waiter-routes.ts';
 import { PostgresOperationalRepository } from '../repositories/postgres-operational.ts';
+import { isAllowedOrigin } from './origins.ts';
 
 export function createApp(options: { testMemory?: boolean } = {}): Express {
   if (options.testMemory && !process.env['NODE_TEST_CONTEXT'])
@@ -95,6 +96,37 @@ export function createApp(options: { testMemory?: boolean } = {}): Express {
   }
 
   app.disable('x-powered-by');
+  app.use((request, response, next) => {
+    response.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('X-Frame-Options', 'DENY');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    if (process.env['NODE_ENV'] === 'production') response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    const origin = request.headers.origin;
+    if (origin) {
+      try {
+        const url = new URL(origin);
+        const privateOrigin = isAllowedOrigin(origin);
+        if (privateOrigin) {
+          response.setHeader('Access-Control-Allow-Origin', origin);
+          response.setHeader('Access-Control-Allow-Credentials', 'true');
+          response.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS');
+          response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Origin, X-Riboyo-Technical');
+          response.setHeader('Vary', 'Origin');
+        }
+        if (request.method === 'OPTIONS') {
+          if (!privateOrigin) return response.sendStatus(403);
+          return response.sendStatus(204);
+        }
+      } catch {
+        if (request.method === 'OPTIONS') return response.sendStatus(403);
+      }
+    } else if (request.method === 'OPTIONS') return response.sendStatus(403);
+    next();
+  });
   const productJson = express.json({ limit: '3mb' });
   app.post('/api/owner/menu/products', productJson);
   app.patch('/api/owner/menu/products/:productId', productJson);
