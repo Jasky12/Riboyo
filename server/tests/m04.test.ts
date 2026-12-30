@@ -39,6 +39,9 @@ test('M04 catalog CRUD stores categories, products, translations, images, allerg
   assert.equal(a.menu.catalog(a.owner.sessionToken, branchId).products[0].price, 9100);
   assert.equal(a.menu.publishedCatalog(a.owner.sessionToken, branchId).products.some((item) => item.id === product.id), false);
   assert.throws(() => a.menu.createProduct(a.owner.sessionToken, { branchId, categoryId: category.id, name: 'Bad', description: 'Bad', price: 1, imageUrl: 'https://unsafe.example/photo.jpg' }), { code: 'INVALID_FIELD' });
+  assert.throws(() => a.menu.createProduct(a.owner.sessionToken, { branchId, categoryId: category.id, name: 'Spoofed', description: 'Bad', price: 1, imageUrl: 'data:image/png;base64,AAAA' }), { code: 'INVALID_FIELD' });
+  assert.throws(() => a.menu.createProduct(a.owner.sessionToken, { branchId, categoryId: category.id, name: 'Traversal', description: 'Bad', price: 1, imageUrl: '/../private.png' }), { code: 'INVALID_FIELD' });
+  assert.throws(() => a.menu.createProduct(a.owner.sessionToken, { branchId, categoryId: category.id, name: 'Truncated', description: 'Bad', price: 1, imageUrl: 'data:image/png;base64,iVBORw0KGgo=' }), { code: 'INVALID_FIELD' });
 });
 
 test('M04 menu publication and availability filters expose only published products', async () => {

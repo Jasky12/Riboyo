@@ -209,7 +209,7 @@ test('PostgreSQL identity, tenant roles, revocation and restart', async (t) => {
   assert.deepEqual(published.allergens, ['leche']);
   assert.equal(published.imageUrl, product.imageUrl);
   assert.deepEqual(published.modifiers, product.modifiers);
-  const imageUrl = 'data:image/png;base64,' + Buffer.alloc(20000, 1).toString('base64');
+  const imageUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   const edit = { price: 7600, imageUrl, translations: { ...translations, fr: { name: 'Plat', description: 'Texte' } } };
   await api('/owner/menu/products/' + product.id, edit, owner.cookie, 200, 'PATCH');
   const edited = (await api(menu)).products[0];
